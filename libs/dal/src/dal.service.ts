@@ -195,31 +195,8 @@ export class DalService {
     const model = this.getRecordCollection(_uploadId);
     if (!model) return;
 
-    return model.aggregate([
-      {
-        $match: {
-          $or: [
-            {
-              updated: {
-                $exists: false,
-              },
-            },
-            {
-              updated: {
-                $eq: {},
-              },
-            },
-          ],
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          record: {
-            ...fields.reduce((acc, field) => ({ ...acc, [field]: 1 }), {}),
-          },
-        },
-      },
-    ]);
+    const projection = fields.reduce((acc, field) => ({ ...acc, [`record.${field}`]: 1 }), { _id: 0 });
+
+    return model.find({ $or: [{ updated: { $exists: false } }, { updated: { $eq: {} } }] }, projection).lean();
   }
 }

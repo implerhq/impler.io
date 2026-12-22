@@ -77,9 +77,31 @@ export class AutoImportJobsSchedular {
 
   private async fetchAndExecuteScheduledJobs() {
     const now = dayjs();
-    const userJobs = await this.userJobRepository.find({});
+    const userJobs = await this.userJobRepository.find(
+      {
+        status: { $ne: UserJobImportStatusEnum.PAUSED },
+        nextRun: { $ne: null, $lte: now.endOf('minute').toDate() },
+        // Matches a missing, null or future end date, like the old in-memory check.
+        endsOn: { $not: { $lt: now.toDate() } },
+      },
+      '_id status cron nextRun endsOn _templateId'
+    );
 
     console.log(`[AUTO-IMPORT-JOBS-SCHEDULER] Total jobs found: ${userJobs.length}`);
+
+    const completedTemplateIds = userJobs
+      .filter((userJob) => userJob?.status === UserJobImportStatusEnum.COMPLETED)
+      .map((userJob) => userJob?._templateId);
+    let webhookDestinations = [];
+    if (completedTemplateIds.length) {
+      webhookDestinations = await this.webhookDestinationRepository.find(
+        { _templateId: { $in: completedTemplateIds } },
+        '_templateId'
+      );
+    }
+    const templateIdsWithDestination = new Set(
+      webhookDestinations.map((webhookDestination) => String(webhookDestination?._templateId))
+    );
 
     let jobsProcessed = 0;
     let jobsSkipped = 0;
@@ -89,17 +111,31 @@ export class AutoImportJobsSchedular {
       userJobs.map(async (userJob) => {
         const jobStartTime = Date.now();
         try {
-          if (await this.shouldCroneRun({ userJob })) {
-            if (this.isJobDueNow(userJob.nextRun, now)) {
+          if (this.shouldCroneRun({ userJob, templateIdsWithDestination })) {
+            if (this.isJobDueNow(userJob?.nextRun, now)) {
               console.log(
                 `[AUTO-IMPORT-JOBS-SCHEDULER] Job is due now - JobID: ${userJob._id}, Time: ${new Date().toISOString()}`
               );
 
-              const nextScheduledTime = this.calculateNextRun(userJob.cron, userJob.nextRun);
-              await this.scheduleUpdateNextRun(userJob._id, nextScheduledTime, dayjs(userJob.endsOn));
+              const isOverdue = dayjs(userJob?.nextRun).isBefore(now, 'minute');
+              const nextRunBase = isOverdue ? now.toDate() : userJob?.nextRun;
+              const nextScheduledTime = this.calculateNextRun(userJob?.cron, nextRunBase);
+              const nextRun = this.getNextRunValue({
+                nextRunSchedule: nextScheduledTime,
+                endsOn: userJob?.endsOn ? dayjs(userJob.endsOn) : null,
+              });
 
               const executeStartTime = Date.now();
-              await this.userJobTriggerService.execute(userJob._id);
+              const isTriggered = await this.userJobTriggerService.execute({
+                jobId: userJob?._id,
+                previousNextRun: userJob?.nextRun,
+                nextRun,
+              });
+              if (!isTriggered) {
+                jobsSkipped++;
+
+                return;
+              }
               const executeDuration = Date.now() - executeStartTime;
 
               jobsExecuted++;
@@ -157,10 +193,17 @@ export class AutoImportJobsSchedular {
     }
   }
 
-  async scheduleUpdateNextRun(userJobId: string, nextRunSchedule: dayjs.Dayjs, endsOn: dayjs.Dayjs) {
-    const nextRunValue = dayjs(nextRunSchedule).isAfter(endsOn) && endsOn ? undefined : nextRunSchedule;
+  getNextRunValue({
+    nextRunSchedule,
+    endsOn,
+  }: {
+    nextRunSchedule: dayjs.Dayjs;
+    endsOn: dayjs.Dayjs | null;
+  }): dayjs.Dayjs | undefined {
+    const hasEndDate = !!endsOn;
+    const isPastEndDate = hasEndDate && dayjs(nextRunSchedule).isAfter(endsOn);
 
-    await this.userJobRepository.update({ _id: userJobId }, { $set: { nextRun: nextRunValue } });
+    return isPastEndDate ? undefined : nextRunSchedule;
   }
 
   async parseCronExpression(userCronExpression: string) {
@@ -178,24 +221,17 @@ export class AutoImportJobsSchedular {
 
     const nextRun = dayjs(nextRunDate);
 
-    return currentDate.isSame(nextRun, 'minute');
+    // Due or overdue: an exact-minute match left a job stuck forever once a minute was missed.
+    return !nextRun.isAfter(currentDate, 'minute');
   }
 
-  async fetchDestination(templateId: string) {
-    const webhookDestination = await this.webhookDestinationRepository.findOne({
-      _templateId: templateId,
-    });
-
-    if (!webhookDestination) {
-      return false;
-    }
-
-    const { _id, callbackUrl } = webhookDestination;
-
-    return { _id, callbackUrl };
-  }
-
-  async shouldCroneRun({ userJob }: { userJob: UserJobEntity }): Promise<boolean> {
+  shouldCroneRun({
+    userJob,
+    templateIdsWithDestination,
+  }: {
+    userJob: UserJobEntity;
+    templateIdsWithDestination: Set<string>;
+  }): boolean {
     const now = dayjs();
 
     if (userJob.status === UserJobImportStatusEnum.PAUSED) {
@@ -214,7 +250,8 @@ export class AutoImportJobsSchedular {
       userJob.cron &&
       (userJob.status === UserJobImportStatusEnum.SCHEDULING ||
         userJob.status === UserJobImportStatusEnum.RUNNING ||
-        (userJob.status === UserJobImportStatusEnum.COMPLETED && (await this.fetchDestination(userJob._templateId))))
+        (userJob.status === UserJobImportStatusEnum.COMPLETED &&
+          templateIdsWithDestination.has(String(userJob?._templateId))))
     ) {
       return true;
     }
