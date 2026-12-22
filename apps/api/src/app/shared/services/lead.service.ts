@@ -33,12 +33,12 @@ export class LeadService {
     if (process.env.LEAD_REFRESH_TOKEN && process.env.LEAD_CLIENT_ID && process.env.LEAD_CLIENT_SECRET) {
       // eslint-disable-next-line max-len
       const url = `https://accounts.zoho.com/oauth/v2/token?client_id=${process.env.LEAD_CLIENT_ID}&grant_type=refresh_token&client_secret=${process.env.LEAD_CLIENT_SECRET}&refresh_token=${process.env.LEAD_REFRESH_TOKEN}`;
-      if (this.log) console.log('Lead URL', url);
+      if (this.log) console.log('Requesting new lead access token');
 
       const response = await axios.post(url);
       this.maAccessTokenDate = new Date();
       this.maAccessToken = response.data.access_token;
-      if (this.log) console.log('New access token generated', this.maAccessToken);
+      if (this.log) console.log('New access token generated');
 
       return response.data.access_token;
     }
@@ -60,7 +60,8 @@ export class LeadService {
       // Add Lead to marketing automation
       // eslint-disable-next-line max-len
       const maUrl = `https://marketingautomation.zoho.com/api/v1/json/listsubscribe?listkey=${process.env.LEAD_LIST_KEY}&leadinfo=${leadData}&topic_id=${process.env.LEAD_TOPIC_ID}`;
-      if (this.log) console.log(maUrl);
+      // The URL carries the list key and the lead's name and email, so it is not logged.
+      if (this.log) console.log('Adding lead to marketing automation');
 
       try {
         const maResponse = await axios.post(

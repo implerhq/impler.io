@@ -12,13 +12,12 @@ import {
   Put,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 
 import { UploadEntity } from '@impler/dal';
 import { ACCESS_KEY_NAME, IJwtPayload, IntegrationEnum } from '@impler/shared';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 import { DocumentNotFoundException } from '@shared/exceptions/document-not-found.exception';
 
@@ -71,7 +70,7 @@ import { ValidImportFile } from '@shared/validations/valid-import-file.validatio
 @Controller('/template')
 @ApiTags('Template')
 @ApiSecurity(ACCESS_KEY_NAME)
-@UseGuards(JwtAuthGuard)
+@NoFinanceAccess()
 export class TemplateController {
   constructor(
     private getUploads: GetUploads,

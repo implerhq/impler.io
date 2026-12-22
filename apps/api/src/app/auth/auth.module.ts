@@ -29,7 +29,7 @@ if (process.env.GITHUB_OAUTH_CLIENT_ID) {
     JwtModule.register({
       secretOrKeyProvider: () => process.env.JWT_SECRET as string,
       signOptions: {
-        expiresIn: CONSTANTS.maxAge,
+        expiresIn: CONSTANTS.jwtExpiresIn,
       },
     }),
   ],

@@ -142,7 +142,8 @@ export class EnvironmentRepository extends BaseRepository<EnvironmentEntity> {
       'apiKeys'
     ).populate('apiKeys._userId', 'firstName lastName email profilePicture');
 
-    return envApiKeys.apiKeys.find((apiKey) => apiKey._id.toString() === memberId);
+    // An unknown member id must reach the caller's not-found check instead of crashing here.
+    return envApiKeys?.apiKeys?.find((apiKey) => apiKey?._id?.toString() === memberId);
   }
 
   async getTeamOwnerDetails(projectId: string) {

@@ -43,8 +43,12 @@ export function Container({ children }: PropsWithChildren<{}>) {
     return () => window.removeEventListener('message', messageEventHandler);
   }, []);
 
-  function messageEventHandler({ data }: { data?: MessageHandlerDataType }) {
+  function messageEventHandler(event: MessageEvent<MessageHandlerDataType>) {
+    // Only the page that embeds the widget may drive it.
+    if (event?.source !== window.parent) return;
+    const data = event?.data;
     if (data && data.type === WidgetEventTypesEnum.SHOW_WIDGET) {
+      ParentWindow.setParentOrigin(event?.origin);
       if (data.value.accessToken) {
         api.setAuthorizationToken(data.value.accessToken);
       }

@@ -1,16 +1,16 @@
 import { ApiTags, ApiOperation, ApiSecurity } from '@nestjs/swagger';
-import { Controller, Param, UseGuards, Get, Query, Post, Logger } from '@nestjs/common';
+import { Controller, Param, Get, Query, Post, Logger } from '@nestjs/common';
 import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 
 import { UploadSummary, UploadHistory, RetryUpload, WebhookLogs } from './usecases';
 import { ACCESS_KEY_NAME, Defaults } from '@impler/shared';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { isDateString } from '@shared/helpers/common.helper';
 
 @Controller('/activity')
 @ApiTags('Activity')
-@UseGuards(JwtAuthGuard)
 @ApiSecurity(ACCESS_KEY_NAME)
+@NoFinanceAccess()
 export class ActivityController {
   private readonly logger = new Logger(ActivityController.name);
 

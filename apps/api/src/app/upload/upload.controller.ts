@@ -15,13 +15,12 @@ import {
   Query,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags, ApiSecurity, ApiConsumes, ApiOperation, ApiParam, ApiQuery, ApiOkResponse } from '@nestjs/swagger';
 
 import { GetUpload, GetAsset } from './usecases';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { validateUploadStatus } from '@shared/helpers/upload.helpers';
 import { PaginationResponseDto } from '@shared/dtos/pagination-response.dto';
 import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
@@ -45,7 +44,7 @@ import {
 @ApiTags('Uploads')
 @Controller('/upload')
 @ApiSecurity(ACCESS_KEY_NAME)
-@UseGuards(JwtAuthGuard)
+@NoFinanceAccess()
 export class UploadController {
   constructor(
     private getAsset: GetAsset,

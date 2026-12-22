@@ -20,8 +20,9 @@ export class RegenerateAPIKey {
         'apiKeys._userId': userInfo._id,
       },
       {
+        // The project-level key is what API-key auth checks; the old key stops working at once.
         $set: {
-          'apiKeys.$.key': accessToken,
+          key: accessToken,
         },
       }
     );

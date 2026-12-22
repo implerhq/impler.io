@@ -53,6 +53,8 @@ export const CONSTANTS = {
   AUTH_COOKIE_NAME: 'authentication',
   // eslint-disable-next-line no-magic-numbers
   maxAge: 1000 * 60 * 60 * 4, // 4 hours (reduced from 24h for security)
+  // jsonwebtoken reads a number as seconds, so the token lifetime is given in units; keep it equal to maxAge.
+  jwtExpiresIn: '4h',
   DEFAULT_USER_AVATAR: 'https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y',
   CHUNK_VARIABLES: ['page', 'chunkSize', 'template', 'uploadId', 'fileName', 'extra'],
   CHUNK_FORMAT: `{

@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Param, ParseArrayPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseArrayPipe, Post } from '@nestjs/common';
 import { ApiTags, ApiSecurity, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { ACCESS_KEY_NAME, Defaults, ITemplateSchemaItem, UploadStatusEnum } from '@impler/shared';
 
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { validateNotFound } from '@shared/helpers/common.helper';
 import { validateUploadStatus } from '@shared/helpers/upload.helpers';
 import { GetUpload } from '@shared/usecases/get-upload/get-upload.usecase';
@@ -21,7 +21,7 @@ import {
 @Controller('/mapping')
 @ApiTags('Mappings')
 @ApiSecurity(ACCESS_KEY_NAME)
-@UseGuards(JwtAuthGuard)
+@NoFinanceAccess()
 export class MappingController {
   constructor(
     private getUpload: GetUpload,

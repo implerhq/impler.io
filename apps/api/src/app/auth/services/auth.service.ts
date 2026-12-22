@@ -150,7 +150,7 @@ export class AuthService {
         },
         {
           secret: process.env.JWT_SECRET,
-          expiresIn: CONSTANTS.maxAge,
+          expiresIn: CONSTANTS.jwtExpiresIn,
           issuer: 'impler',
         }
       )
@@ -210,6 +210,8 @@ export class AuthService {
         }
       }
     }
+
+    return environment;
   }
 
   async generateUserToken(user: UserEntity) {

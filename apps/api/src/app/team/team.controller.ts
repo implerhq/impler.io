@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { ApiOperation } from '@nestjs/swagger';
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res } from '@nestjs/common';
 
 import { IJwtPayload } from '@impler/shared';
 import {
@@ -15,7 +15,7 @@ import {
   DeclineInvitation,
   TeamMemberMeta,
 } from './usecase';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { AdminAccess, ProjectAccess } from '@shared/framework/project-access.decorator';
 import { CONSTANTS, COOKIE_CONFIG } from '@shared/constants';
 import { UserSession } from '@shared/framework/user.decorator';
 import { InvitationDto } from './dto/invtation.dto';
@@ -49,7 +49,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Fetch Team members details who have got the invitation',
   })
-  @UseGuards(JwtAuthGuard)
+  @ProjectAccess()
   async sentProjectInvitationRoute(@UserSession() user: IJwtPayload) {
     return this.sentInvitations.exec({
       email: user.email,
@@ -61,7 +61,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Invite Other Team Members to the Project',
   })
-  @UseGuards(JwtAuthGuard)
+  @AdminAccess()
   async projectInvitationRoute(@UserSession() user: IJwtPayload, @Body() invitationDto: InvitationDto) {
     return await this.invite.exec({
       invitatedBy: user.email,
@@ -77,6 +77,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Change the role of a particular team member',
   })
+  @AdminAccess()
   async updateTeamMemberRoleRoute(
     @UserSession() user: IJwtPayload,
     @Param('memberId') memberId: string,
@@ -89,6 +90,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Remove a team member from the project',
   })
+  @AdminAccess()
   async removeTeamMemberRoute(@UserSession() user: IJwtPayload, @Param('memberId') memberId: string) {
     return await this.removeTeamMember.exec(memberId, user._projectId);
   }
@@ -135,6 +137,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Fetch Meta Related to TeamMembers in Current Plan',
   })
+  @ProjectAccess()
   async teamMembersMetaRoute(@Param('projectId') projectId: string) {
     return this.teamMemberMeta.exec(projectId);
   }
@@ -143,6 +146,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Revoke sent invitation',
   })
+  @AdminAccess()
   async cancelInvitationRoute(@Param('invitationId') invitationId: string) {
     return await this.revokeInvitation.exec(invitationId);
   }

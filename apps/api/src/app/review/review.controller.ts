@@ -1,19 +1,8 @@
 import { ApiOperation, ApiTags, ApiSecurity, ApiQuery, ApiOkResponse } from '@nestjs/swagger';
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseArrayPipe,
-  Post,
-  Put,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseArrayPipe, Post, Put, Query } from '@nestjs/common';
 
 import { APIMessages } from '@shared/constants';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { validateUploadStatus } from '@shared/helpers/upload.helpers';
 import { Defaults, ACCESS_KEY_NAME, UploadStatusEnum, ReviewDataTypesEnum } from '@impler/shared';
 
@@ -37,6 +26,7 @@ import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 @Controller('/review')
 @ApiTags('Review')
 @ApiSecurity(ACCESS_KEY_NAME)
+@NoFinanceAccess()
 export class ReviewController {
   constructor(
     private replace: Replace,
@@ -124,7 +114,6 @@ export class ReviewController {
   }
 
   @Post(':uploadId/confirm')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Confirm review data for uploaded file',
   })
@@ -144,7 +133,6 @@ export class ReviewController {
   }
 
   @Put(':uploadId/record')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Update review record for ongoing import',
   })
@@ -153,7 +141,6 @@ export class ReviewController {
   }
 
   @Put(':uploadId/records')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Delete review records for ongoing import',
   })
@@ -165,7 +152,6 @@ export class ReviewController {
   }
 
   @Post(':uploadId/delete-records')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Delete review record for ongoing import',
   })
@@ -177,7 +163,6 @@ export class ReviewController {
   }
 
   @Put(':uploadId/replace')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Replace review data for ongoing import',
   })
