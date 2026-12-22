@@ -1,5 +1,5 @@
 import { Alert, Skeleton, Stack, Text, useMantineTheme } from '@mantine/core';
-import { colors, NOTIFICATION_KEYS } from '@config';
+import { colors, ERROR_MESSAGES, NOTIFICATION_KEYS } from '@config';
 
 import { useAppState } from 'store/app.context';
 import { useActiveSubscriptionDetails } from '@hooks/useActiveSubscriptionDetails';
@@ -25,7 +25,9 @@ export function PlanDetails() {
   useEffect(() => {
     if (subscriptionError) {
       notify(NOTIFICATION_KEYS.ERROR_FETCHING_SUBSCRIPTION_DETAILS, {
-        message: String(subscriptionError),
+        message:
+          (typeof subscriptionError === 'string' ? subscriptionError : subscriptionError?.message) ||
+          ERROR_MESSAGES.GENERIC,
         color: 'red',
       });
     }

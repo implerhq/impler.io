@@ -113,18 +113,21 @@ export function ActiveSubscriptionDetails({
             value={`${currentUsedTeamMembers}/${allocatedTeamMembers}`}
             isWarning={isTeamMemberLimitReached}
           />
-          <PlanDetailCard title="Active Plan" value={activePlanDetails.plan.name} />
-          {Number(activePlanDetails.plan.charge) > 0 && (
-            <PlanDetailCard title="Outstanding Amount" value={`$${activePlanDetails.plan.charge}`} />
+          <PlanDetailCard title="Active Plan" value={activePlanDetails?.plan?.name ?? '-'} />
+          {Number(activePlanDetails?.plan?.charge) > 0 && (
+            <PlanDetailCard title="Outstanding Amount" value={`$${activePlanDetails?.plan?.charge}`} />
           )}
-          <PlanDetailCard title="Expiry Date" value={dayjs(activePlanDetails.expiryDate).format(DATE_FORMATS.LONG)} />
+          <PlanDetailCard
+            title="Expiry Date"
+            value={activePlanDetails?.expiryDate ? dayjs(activePlanDetails.expiryDate).format(DATE_FORMATS.LONG) : '-'}
+          />
         </Group>
       </Stack>
 
-      {activePlanDetails.plan.canceledOn && (
+      {activePlanDetails?.plan?.canceledOn && (
         <Alert icon={<InformationIcon size="md" />} variant="filled" classNames={classes}>
           Your Plan cancelled on {dayjs(activePlanDetails.plan.canceledOn).format(DATE_FORMATS.LONG)} and Expire on{' '}
-          {dayjs(activePlanDetails.expiryDate).format(DATE_FORMATS.LONG)}
+          {activePlanDetails?.expiryDate ? dayjs(activePlanDetails.expiryDate).format(DATE_FORMATS.LONG) : '-'}
         </Alert>
       )}
     </Stack>

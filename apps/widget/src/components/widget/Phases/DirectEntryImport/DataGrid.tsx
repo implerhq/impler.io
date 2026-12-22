@@ -122,7 +122,7 @@ export function DataGrid({ onNextClick, onPrevClick, texts }: IPhase12Props) {
         currentData[row].updated = {};
       }
 
-      currentData[row].record[name] = newVal === '' ? null : newVal;
+      currentData[row].record[name] = newVal === '' || newVal === undefined ? null : newVal;
       currentData[row].updated[name] = true;
       setReviewData(currentData);
 

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { notifier } from '@util';
-import { variables } from '@config';
+import { ERROR_MESSAGES, variables } from '@config';
 import { HotItemSchema } from '@types';
 import { logAmplitudeEvent } from '@amplitude';
 import { useAPIState } from '@store/api.context';
@@ -222,7 +222,12 @@ export function usePhase3({ onNext }: IUsePhase3Props) {
   });
   const { mutate: updateRecord } = useMutation<unknown, IErrorObject, Partial<IRecord>, [string]>(
     [`update`],
-    (record) => api.updateRecord(uploadInfo._id, record)
+    (record) => api.updateRecord(uploadInfo._id, record),
+    {
+      onError(error: IErrorObject) {
+        notifier.showError({ title: error?.error || ERROR_MESSAGES.TITLE, message: ERROR_MESSAGES.SAVE_FAILED });
+      },
+    }
   );
   const { mutate: deleteRecords, isLoading: isDeleteRecordLoading } = useMutation<
     unknown,
@@ -252,7 +257,7 @@ export function usePhase3({ onNext }: IUsePhase3Props) {
         valid: vars[1],
         invalid: vars[2],
       });
-      notifier.showError({
+      notifier.showSuccess({
         message: `Successfully deleted ${numberFormatter(vars[1])} valid and ${numberFormatter(
           vars[2]
         )} invalid records. Total ${numberFormatter(vars[1] + vars[2])} records are deleted.`,

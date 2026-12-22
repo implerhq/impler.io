@@ -7,8 +7,6 @@ export class CreateJobMapping {
   constructor(private readonly jobMappingRepository: JobMappingRepository) {}
 
   async execute(jobMappingCommand: CreateJobMappingCommand[]) {
-    jobMappingCommand.filter((command) => !!command.key).map((command) => command.key);
-
     for (const mappingCommand of jobMappingCommand) {
       if (mappingCommand.isRequired && !mappingCommand.path) {
         throw new BadRequestException(`${mappingCommand.name} is required`);

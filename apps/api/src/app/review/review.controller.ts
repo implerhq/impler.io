@@ -79,6 +79,7 @@ export class ReviewController {
 
     const uploadData = await this.getUpload.execute({
       uploadId: _uploadId,
+      select: 'totalRecords validRecords invalidRecords',
     });
 
     if (!uploadData) throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
@@ -103,13 +104,17 @@ export class ReviewController {
   async doReviewData(@Param('uploadId', ValidateMongoId) _uploadId: string) {
     const uploadData = await this.getUpload.execute({
       uploadId: _uploadId,
+      select:
+        'status _templateId _uploadedFileId customSchema headings extra headerRow totalRecords validRecords invalidRecords',
     });
     if (!uploadData) throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
 
     if (uploadData.status === UploadStatusEnum.MAPPED) {
-      await this.doReview.execute(_uploadId);
+      await this.doReview.execute({ _uploadId, uploadInfo: uploadData });
     } else if (uploadData.status === UploadStatusEnum.REVIEWING) {
-      await this.doReReview.execute(_uploadId);
+      await this.doReReview.execute({ _uploadId, uploadInfo: uploadData });
+    } else if (uploadData.status === UploadStatusEnum.TERMINATED) {
+      throw new BadRequestException(APIMessages.UPLOAD_TERMINATED);
     }
   }
 
@@ -120,7 +125,8 @@ export class ReviewController {
   async doConfirmReview(@Param('uploadId', ValidateMongoId) _uploadId: string, @Body() body: { maxRecords?: number }) {
     const uploadInformation = await this.getUpload.execute({
       uploadId: _uploadId,
-      select: 'status _validDataFileId _invalidDataFileId totalRecords invalidRecords _templateId',
+      select:
+        'status _templateId _uploadedFileId originalFileName customSchema customRecordFormat totalRecords validRecords invalidRecords',
     });
 
     // throw error if upload information not found
@@ -129,7 +135,7 @@ export class ReviewController {
     // upload files with status reviewing can only be confirmed
     validateUploadStatus(uploadInformation.status as UploadStatusEnum, [UploadStatusEnum.REVIEWING]);
 
-    return this.startProcess.execute(_uploadId, body.maxRecords);
+    return this.startProcess.execute({ _uploadId, uploadInfo: uploadInformation, maxRecords: body.maxRecords });
   }
 
   @Put(':uploadId/record')

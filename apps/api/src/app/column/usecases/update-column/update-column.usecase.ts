@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ColumnRepository } from '@impler/dal';
 import { ColumnTypesEnum, DEFAULT_MAX_IMAGE_SIZE_MB } from '@impler/shared';
+import { CONSTANTS } from '@shared/constants';
 import { UpdateImageColumns } from '@shared/usecases';
 import { UpdateCustomization } from 'app/template/usecases';
 import { UpdateColumnCommand } from '../../commands/update-column.command';
@@ -18,12 +19,17 @@ export class UpdateColumn {
   ) {}
 
   async execute(command: UpdateColumnCommand, _id: string) {
-    let column = await this.columnRepository.findOne({ _id });
-    if (!column) {
+    const columnTemplate = await this.columnRepository.findById(_id, '_templateId');
+    if (!columnTemplate) {
       throw new DocumentNotFoundException('Column', _id);
     }
 
-    const columns = await this.columnRepository.find({ _templateId: column._templateId });
+    const columns = await this.columnRepository.find(
+      { _templateId: columnTemplate._templateId },
+      `_templateId ${CONSTANTS.SAMPLE_FILE_COLUMN_FIELDS}`
+    );
+    // the old column comes from the template list, so it is not read a second time
+    let column = columns.find((columnItem) => columnItem._id.toString() === _id);
     const updatedColumns = columns.map((columnItem) =>
       columnItem._id.toString() === _id ? { ...command, _templateId: columnItem._templateId } : columnItem
     );
@@ -33,8 +39,9 @@ export class UpdateColumn {
     }
 
     command.dateFormats = command.dateFormats?.map((format) => format.toUpperCase()) || [];
+    // null (not undefined) so switching away from Image really clears the stored limit
     command.maxImageSize =
-      command.type === ColumnTypesEnum.IMAGE ? command.maxImageSize || DEFAULT_MAX_IMAGE_SIZE_MB : undefined;
+      command.type === ColumnTypesEnum.IMAGE ? command.maxImageSize || DEFAULT_MAX_IMAGE_SIZE_MB : null;
     const isKeyUpdated = command.key !== column.key || command.allowMultiSelect !== column.allowMultiSelect;
     const isTypeUpdated = command.type !== column.type;
     const isFieldConditionUpdated =
@@ -52,9 +59,9 @@ export class UpdateColumn {
 
     if (isKeyUpdated) {
       const variables = updatedColumns.map((columnItem) => columnItem.key);
-      await this.updateCustomization.execute(column._templateId, {
-        recordVariables: variables,
-        internal: true,
+      await this.updateCustomization.execute({
+        _templateId: column._templateId,
+        data: { recordVariables: variables, internal: true },
       });
     }
 

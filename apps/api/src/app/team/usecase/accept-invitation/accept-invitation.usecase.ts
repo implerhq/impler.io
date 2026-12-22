@@ -12,6 +12,7 @@ import {
 import { LEAD_SIGNUP_USING } from '@shared/constants';
 import { LeadService } from '@shared/services/lead.service';
 import { captureException } from '@shared/helpers/common.helper';
+import { DocumentNotFoundException } from '@shared/exceptions/document-not-found.exception';
 
 @Injectable()
 export class AcceptInvitation {
@@ -27,15 +28,17 @@ export class AcceptInvitation {
 
   async exec({ invitationId, user }: { invitationId: string; user: IJwtPayload }) {
     const invitation = await this.projectInvitationRepository.findOne({ _id: invitationId });
-    const environment = await this.environmentRepository.findOne({
-      _projectId: invitation._projectId,
-    });
+    if (!invitation) throw new DocumentNotFoundException('Invitation', invitationId);
+
+    const environment = await this.environmentRepository.findOne({ _projectId: invitation._projectId }, '_id key');
+    const project = await this.projectRepository.findOne({ _id: invitation._projectId }, 'name');
+    // An invitation left over from a deleted project
+    if (!environment || !project) throw new DocumentNotFoundException('Project', String(invitation._projectId));
+
     const userProjects = await this.environmentRepository.count({
       'apiKeys._userId': user._id,
     });
     if (userProjects < 1) await this.registerUser(user);
-
-    const project = await this.projectRepository.findOne({ _id: environment._projectId });
 
     await this.sendEmails(invitation, project);
 

@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 
 import { API_KEYS } from '@config';
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { notify } from '@libs/notify';
 import { track } from '@libs/amplitude';
 import { IErrorObject } from '@impler/shared';
@@ -32,6 +32,7 @@ export function useSettings() {
         });
       }
     },
+    onError: (error: IErrorObject) => notifyApiError(error),
   });
 
   return {

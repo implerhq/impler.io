@@ -1,9 +1,7 @@
 import { createHash } from 'crypto';
-import { AuthProviderEnum } from '@impler/shared';
 import { BaseRepository } from '../base-repository';
 import { UserEntity, IUserResetTokenCount } from './user.entity';
 import { User } from './user.schema';
-import { Environment } from '../environment';
 
 export class UserRepository extends BaseRepository<UserEntity> {
   constructor() {
@@ -14,28 +12,12 @@ export class UserRepository extends BaseRepository<UserEntity> {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  async findByEmail(email: string): Promise<UserEntity | null> {
-    return this.findOne({
-      email,
-    });
+  async findByEmail(email: string, select?: string): Promise<UserEntity | null> {
+    return this.findOne({ email }, select);
   }
 
-  async findUserEmailFromProjectId(_projectId: string): Promise<string> {
-    const environment = await Environment.find({
-      _projectId,
-    }).populate([
-      {
-        path: 'apiKeys._userId',
-      },
-    ]);
-
-    return (environment?.[0]?.apiKeys[0]?._userId as unknown as UserEntity)?.email;
-  }
-
-  async findUserByToken(token: string) {
-    return await this.findOne({
-      resetToken: this.hashResetToken(token),
-    });
+  async findUserByToken(token: string, select?: string) {
+    return await this.findOne({ resetToken: this.hashResetToken(token) }, select);
   }
 
   async updatePasswordResetToken(userId: string, token: string, resetTokenCount: IUserResetTokenCount) {
@@ -51,12 +33,5 @@ export class UserRepository extends BaseRepository<UserEntity> {
         },
       }
     );
-  }
-
-  async findByLoginProvider(profileId: string, provider: AuthProviderEnum): Promise<UserEntity | null> {
-    return this.findOne({
-      'tokens.providerId': profileId,
-      'tokens.provider': provider,
-    });
   }
 }

@@ -20,7 +20,6 @@ export class UserController {
   @ApiOperation({
     summary: 'Get Import Count',
   })
-  @UseGuards(JwtAuthGuard)
   async getImportCountRoute(
     @UserSession() user: IJwtPayload,
     @Query('start') start: string,

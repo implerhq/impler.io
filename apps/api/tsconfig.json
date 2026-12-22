@@ -6,6 +6,7 @@
     "allowSyntheticDefaultImports": true,
     "emitDecoratorMetadata": true,
     "types": ["node", "multer", "mocha", "chai"],
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"],
     "target": "esnext",
     "allowJs": false,
     "esModuleInterop": false,

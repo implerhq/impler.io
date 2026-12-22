@@ -6,6 +6,8 @@ import { IErrorObject, IReplaceData } from '@impler/shared';
 import { Alert, Checkbox, Flex, FocusTrap, Modal as MantineModal, Stack, TextInput } from '@mantine/core';
 
 import { CheckIcon } from '@icons';
+import { notifier } from '@util';
+import { ERROR_MESSAGES } from '@config';
 import { Button } from '@ui/Button';
 import { Select } from '@ui/Select';
 import { useAPIState } from '@store/api.context';
@@ -43,6 +45,12 @@ export function FindReplaceModal(props: IFindReplaceModalProps) {
     onSuccess: (data) => {
       refetchReviewData();
       setModifiedCount(data.modifiedCount);
+    },
+    onError: (error) => {
+      notifier.showError({
+        title: error?.error || ERROR_MESSAGES.TITLE,
+        message: error?.message || ERROR_MESSAGES.GENERIC,
+      });
     },
   });
 

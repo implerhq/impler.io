@@ -14,7 +14,7 @@ export class UpdateValidations {
   ) {}
 
   async execute(_templateId: string, data: UpdateValidationsCommand) {
-    const template = await this.templateRepository.findById(_templateId);
+    const template = await this.templateRepository.findById(_templateId, '_id');
     if (!template) {
       throw new DocumentNotFoundException('Template', _templateId);
     }
@@ -58,8 +58,6 @@ export class UpdateValidations {
           upsert: true,
         }
       );
-
-      await this.validatorRepository.findOne({ _templateId });
     }
 
     return result;

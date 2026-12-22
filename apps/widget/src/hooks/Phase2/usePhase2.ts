@@ -24,7 +24,7 @@ export function usePhase2({ goNext, texts }: IUsePhase2Props) {
       label: string;
       disabled?: boolean;
     }[]
-  >(uploadInfo.headings.map((heading) => ({ value: heading, label: heading })));
+  >(uploadInfo?.headings?.map((heading) => ({ value: heading, label: heading })) ?? []);
   const { reset, control, setError, getValues, clearErrors, handleSubmit } = useForm<{
     mappings: IMappingFinalize[];
   }>();
@@ -60,10 +60,10 @@ export function usePhase2({ goNext, texts }: IUsePhase2Props) {
     enabled: true,
     onNext(data) {
       setHeadings(
-        data.headings.map((heading) => ({
+        data?.headings?.map((heading) => ({
           value: heading,
           label: heading,
-        }))
+        })) ?? []
       );
     },
   });

@@ -41,6 +41,9 @@ const failedWebhookRetryRequestsSchema = new Schema(
   },
   { ...schemaOptions }
 );
+// Retry cron picks the requests that are due
+failedWebhookRetryRequestsSchema.index({ nextRequestTime: 1 });
+
 interface IFailedWebhookRetryRequestsDocument extends FailedWebhookRetryRequestsEntity, Document {
   _id: never;
 }

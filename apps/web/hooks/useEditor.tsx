@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { notify } from '@libs/notify';
 import { track } from '@libs/amplitude';
 import { API_KEYS, NOTIFICATION_KEYS } from '@config';
@@ -63,6 +63,7 @@ export function useEditor({ templateId }: UseEditorProps) {
         notify(NOTIFICATION_KEYS.OUTPUT_UPDATED);
         queryClient.setQueryData([API_KEYS.TEMPLATE_CUSTOMIZATION_GET, templateId], data);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
   const { mutate: syncCustomization, isLoading: isSyncCustomizationLoading } = useMutation<
@@ -77,9 +78,9 @@ export function useEditor({ templateId }: UseEditorProps) {
       onSuccess(data) {
         queryClient.setQueryData([API_KEYS.TEMPLATE_CUSTOMIZATION_GET, templateId], data);
         const formatKey = getFormatKey();
-        console.log(formatKey);
         setValue('format', formatKey);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 

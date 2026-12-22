@@ -21,7 +21,8 @@ export class WebhookLogs {
 
     const [logs, totalCount] = await Promise.all([
       this.webhookLogRepository.find(matchQuery, '', {
-        sort: { createdAt: -1 },
+        // Logs of one message are inserted together with the same createdAt, so _id keeps page order
+        sort: { createdAt: -1, _id: -1 },
         skip,
         limit,
       }),

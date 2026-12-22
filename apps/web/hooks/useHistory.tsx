@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebouncedState } from '@mantine/hooks';
 
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { track } from '@libs/amplitude';
 import { API_KEYS, MODAL_KEYS, VARIABLES } from '@config';
 import { useAppState } from 'store/app.context';
@@ -55,6 +55,7 @@ export function useHistory() {
       onSuccess(excelFileData, variables) {
         downloadFile(new Blob([excelFileData]), variables[1]);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 
@@ -70,7 +71,7 @@ export function useHistory() {
       onSuccess() {
         queryClient.invalidateQueries([API_KEYS.ACTIVITY_HISTORY, profileInfo?._projectId]);
       },
-      onError() {},
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 

@@ -1,12 +1,12 @@
 import { validate } from 'class-validator';
 import { plainToClass } from 'class-transformer';
-import { Injectable, HttpStatus, HttpException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, HttpStatus, HttpException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 
 import { APIMessages } from '@shared/constants';
 import { SchemaDto } from 'app/common/dtos/Schema.dto';
 import { PaymentAPIService } from '@impler/services';
 import { ValidRequestCommand } from './valid-request.command';
-import { ProjectRepository, TemplateRepository, UserEntity } from '@impler/dal';
+import { ProjectEntity, ProjectRepository, TemplateRepository, UserRepository } from '@impler/dal';
 import { UniqueColumnException } from '@shared/exceptions/unique-column.exception';
 import { BILLABLEMETRIC_CODE_ENUM, ColumnTypesEnum } from '@impler/shared';
 import { DocumentNotFoundException } from '@shared/exceptions/document-not-found.exception';
@@ -16,17 +16,18 @@ export class ValidRequest {
   constructor(
     private projectRepository: ProjectRepository,
     private templateRepository: TemplateRepository,
-    private paymentAPIService: PaymentAPIService
+    private paymentAPIService: PaymentAPIService,
+    private userRepository: UserRepository
   ) {}
 
   async execute(command: ValidRequestCommand): Promise<{ success: boolean }> {
     try {
+      // The project is read once: its existence here, its owner later when a paid feature is checked
+      let project: ProjectEntity;
       if (command.projectId) {
-        const projectCount = await this.projectRepository.count({
-          _id: command.projectId,
-        });
+        project = await this.projectRepository.findById(command.projectId, '_userId');
 
-        if (!projectCount) {
+        if (!project) {
           throw new DocumentNotFoundException('Project', command.projectId, APIMessages.INCORRECT_KEYS_FOUND);
         }
       }
@@ -43,23 +44,28 @@ export class ValidRequest {
       }
 
       if (command.schema) {
-        const parsedSchema: SchemaDto[] =
-          typeof command.schema === 'string' ? JSON.parse(command.schema) : command.schema;
+        let parsedSchema: SchemaDto[] = command.schema as unknown as SchemaDto[];
+        if (typeof command.schema === 'string') {
+          try {
+            parsedSchema = JSON.parse(command.schema);
+          } catch (parseError) {
+            // Text that is not JSON is a client error (400), not a server crash
+            throw new BadRequestException(APIMessages.INVALID_SCHEMA_INPUT);
+          }
+        }
 
         const errors: string[] = [];
-        if (!Array.isArray(parsedSchema)) {
-          throw new DocumentNotFoundException(
-            'Schema',
-            command.schema,
-            'Invalid schema input. An array of schema object columns is expected.'
-          );
+        const isColumnArray =
+          Array.isArray(parsedSchema) && parsedSchema.every((item) => !!item && typeof item === 'object');
+        if (!isColumnArray) {
+          throw new DocumentNotFoundException('Schema', command.schema, APIMessages.INVALID_SCHEMA_INPUT);
         }
 
         const seenKeys = new Set();
         const duplicateKeys = new Set();
         for (const item of parsedSchema) {
-          const normalizedKey = item.key?.toLowerCase();
-          if (seenKeys.has(normalizedKey)) duplicateKeys.add(item.key);
+          const normalizedKey = item?.key?.toLowerCase();
+          if (seenKeys.has(normalizedKey)) duplicateKeys.add(item?.key);
           seenKeys.add(normalizedKey);
         }
         if (duplicateKeys.size) {
@@ -80,7 +86,7 @@ export class ValidRequest {
             errors.push(
               `Schema Error : ${validationErrors
                 .map((err) => {
-                  return Object.values(err.constraints);
+                  return Object.values(err?.constraints ?? {});
                 })
                 .join(', ')}`
             );
@@ -89,14 +95,14 @@ export class ValidRequest {
           }
         }
 
-        const hasImageColumns = parsedSchema.some((column) => column.type === ColumnTypesEnum.IMAGE);
+        const hasImageColumns = parsedSchema.some((column) => column?.type === ColumnTypesEnum.IMAGE);
         const hasValidations = parsedSchema.some(
-          (column) => Array.isArray(column.validations) && column.validations.length > 0
+          (column) => Array.isArray(column?.validations) && column.validations.length > 0
         );
         let email: string;
         if (hasImageColumns || hasValidations) {
-          const project = await this.projectRepository.getUserOfProject(command.projectId);
-          email = (project._userId as unknown as UserEntity).email;
+          const projectOwner = await this.userRepository.findById(project?._userId, 'email');
+          email = projectOwner?.email;
         }
         if (hasImageColumns && email) {
           const imageImportAvailable = await this.paymentAPIService.checkEvent({
@@ -153,6 +159,16 @@ export class ValidRequest {
             errorCode: error.getStatus(),
           },
           HttpStatus.NOT_FOUND
+        );
+      }
+
+      if (error instanceof BadRequestException) {
+        throw new HttpException(
+          {
+            message: error.message,
+            errorCode: error.getStatus(),
+          },
+          HttpStatus.BAD_REQUEST
         );
       }
 

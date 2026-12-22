@@ -9,14 +9,7 @@ import { GetUpload } from '@shared/usecases/get-upload/get-upload.usecase';
 import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 
 import { UpdateMappingDto } from './dtos/update-columns.dto';
-import {
-  DoMapping,
-  GetMappings,
-  FinalizeUpload,
-  UpdateMappings,
-  ValidateMapping,
-  ReanameFileHeadings,
-} from './usecases';
+import { DoMapping, FinalizeUpload, UpdateMappings, ValidateMapping, ReanameFileHeadings } from './usecases';
 
 @Controller('/mapping')
 @ApiTags('Mappings')
@@ -26,7 +19,6 @@ export class MappingController {
   constructor(
     private getUpload: GetUpload,
     private doMapping: DoMapping,
-    private getMappings: GetMappings,
     private finalizeUpload: FinalizeUpload,
     private updateMappings: UpdateMappings,
     private validateMapping: ValidateMapping,
@@ -42,7 +34,7 @@ export class MappingController {
   ): Promise<Partial<ITemplateSchemaItem>[]> {
     const uploadInformation = await this.getUpload.execute({
       uploadId,
-      select: 'status headings _templateId',
+      select: 'status headings customSchema',
     });
 
     // throw error if upload information not found
@@ -55,14 +47,14 @@ export class MappingController {
     ]);
 
     if (uploadInformation.status === UploadStatusEnum.UPLOADED) {
-      await this.doMapping.execute({
+      return this.doMapping.execute({
         headings: uploadInformation.headings,
-        _templateId: uploadInformation._templateId,
+        customSchema: uploadInformation.customSchema,
         _uploadId: uploadId,
       });
     }
 
-    return this.getMappings.execute(uploadId);
+    return JSON.parse(uploadInformation.customSchema);
   }
 
   @Post(':uploadId/finalize')
@@ -85,19 +77,17 @@ export class MappingController {
     // Finalize mapping can only be called after the mapping has been completed
     validateUploadStatus(uploadInformation.status as UploadStatusEnum, [UploadStatusEnum.MAPPING]);
 
+    // the upload read above is reused for validation, the mapping update and the heading rename
+    const templateSchema: ITemplateSchemaItem[] = JSON.parse(uploadInformation.customSchema);
+
     // validate mapping data
-    this.validateMapping.execute(
-      body,
-      _uploadId,
-      JSON.parse(uploadInformation.customSchema),
-      uploadInformation.headings
-    );
+    this.validateMapping.execute({ command: body, columns: templateSchema, headings: uploadInformation.headings });
 
     // save mapping
     if (Array.isArray(body) && body.length > Defaults.ZERO) {
-      const templateSchema = await this.getMappings.execute(_uploadId);
+      const mappingByKey = new Map(body.map((item) => [item.key, item]));
       templateSchema.forEach((schemaItem: ITemplateSchemaItem, index: number) => {
-        const foundColumn = body.find((item) => item.key === schemaItem.key);
+        const foundColumn = mappingByKey.get(schemaItem.key);
         if (foundColumn) {
           templateSchema[index].columnHeading = foundColumn.columnHeading;
         }
@@ -105,7 +95,10 @@ export class MappingController {
       await this.updateMappings.execute(templateSchema, _uploadId);
     }
 
-    const { headings } = await this.renameFileHeadings.execute(_uploadId);
+    const { headings } = this.renameFileHeadings.execute({
+      headings: uploadInformation.headings,
+      templateColumnItems: templateSchema,
+    });
 
     // update mapping status
     return this.finalizeUpload.execute(_uploadId, headings);

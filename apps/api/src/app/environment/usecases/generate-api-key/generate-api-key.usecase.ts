@@ -1,31 +1,30 @@
 import * as crypto from 'crypto';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { EnvironmentRepository } from '@impler/dal';
-import { VARIABLES } from '@shared/constants';
-
-const API_KEY_GENERATION_MAX_RETRIES = 10;
+import { CONSTANTS, VARIABLES } from '@shared/constants';
 
 @Injectable()
 export class GenerateUniqueApiKey {
-  constructor(private environmentRepository: EnvironmentRepository) {}
+  // environment.key is unique-indexed, so the write itself rejects a used key; only then is a new key tried
+  async execute<T>({ writeWithKey }: { writeWithKey: (apiKey: string) => Promise<T> }) {
+    for (let attempt = VARIABLES.ONE; attempt <= CONSTANTS.API_KEY_GENERATION_MAX_RETRIES; attempt++) {
+      const apiKey = this.generateApiKey();
+      try {
+        const result = await writeWithKey(apiKey);
 
-  async execute(): Promise<string> {
-    let apiKey = '';
-    let count = 0;
-    let isApiKeyUsed = true;
-    while (isApiKeyUsed) {
-      apiKey = this.generateApiKey();
-      const environment = await this.environmentRepository.findByApiKey(apiKey);
-      isApiKeyUsed = environment ? true : false;
-      count += VARIABLES.ONE;
-
-      if (count === API_KEY_GENERATION_MAX_RETRIES) {
-        const errorMessage = 'Clashing of the API key generation';
-        throw new InternalServerErrorException(new Error(errorMessage), errorMessage);
+        return { apiKey, result };
+      } catch (error) {
+        if (!this.isDuplicateApiKeyError(error)) throw error;
       }
     }
 
-    return apiKey as string;
+    const errorMessage = 'Clashing of the API key generation';
+    throw new InternalServerErrorException(new Error(errorMessage), errorMessage);
+  }
+
+  private isDuplicateApiKeyError(error: { code?: number; keyPattern?: Record<string, unknown> }) {
+    const isDuplicateKey = error?.code === CONSTANTS.MONGO_DUPLICATE_KEY_ERROR_CODE;
+
+    return isDuplicateKey && !!error?.keyPattern?.key;
   }
 
   /**

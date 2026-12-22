@@ -22,7 +22,10 @@ export class EndImportConsumer extends BaseConsumer {
 
     try {
       await this.convertRecordsToJsonFile(data.uploadId, data.uploadedFileId);
-      const userEmail = await this.uploadRepository.getUserEmailFromUploadId(data.uploadId);
+      // The migration republish has no projectId, so it still resolves the email through the upload
+      let userEmail: string;
+      if (data?.projectId) userEmail = await this.uploadRepository.getUserEmailFromProjectId(data.projectId);
+      else userEmail = await this.uploadRepository.getUserEmailFromUploadId(data.uploadId);
 
       const dataProcessingAllowed = await this.paymentAPIService.checkEvent({
         email: userEmail,

@@ -19,18 +19,18 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiSecurity, ApiConsumes, ApiOperation, ApiParam, ApiQuery, ApiOkResponse } from '@nestjs/swagger';
 
-import { GetUpload, GetAsset } from './usecases';
 import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { validateUploadStatus } from '@shared/helpers/upload.helpers';
 import { PaginationResponseDto } from '@shared/dtos/pagination-response.dto';
 import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
-import { ValidateTemplate } from '@shared/validations/valid-template.validation';
 import { ValidImportFile } from '@shared/validations/valid-import-file.validation';
 import { getAssetMimeType, validateNotFound } from '@shared/helpers/common.helper';
 
 import { SetHeaderDto } from './dtos/set-header.dto';
 import { UploadRequestDto } from './dtos/upload-request.dto';
 import {
+  GetAsset,
+  GetUpload,
   SetHeaderRow,
   GetPreviewRows,
   TerminateUpload,
@@ -73,7 +73,7 @@ export class UploadController {
   @UseInterceptors(FileInterceptor('file'))
   async uploadFile(
     @Body() body: UploadRequestDto,
-    @Param('templateId', ValidateTemplate) templateId: string,
+    @Param('templateId', ValidateMongoId) templateId: string,
     @UploadedFile('file', ValidImportFile) file: Express.Multer.File
   ) {
     return this.makeUploadEntry.execute({
@@ -161,7 +161,7 @@ export class UploadController {
     summary: 'Get rows of the uploaded file',
   })
   async getPreviewRowsRoute(@Param('uploadId', ValidateMongoId) uploadId: string) {
-    const uploadData = await this.getUploadProcessInfo.execute(uploadId);
+    const uploadData = await this.getUploadProcessInfo.execute(uploadId, { select: '_uploadedFileId' });
 
     // throw error if upload information not found
     validateNotFound(uploadData, 'upload');
@@ -206,7 +206,10 @@ export class UploadController {
     page = Math.max(1, Math.min(Number(page) || 1, 10000));
     limit = Math.max(1, Math.min(Number(limit) || Defaults.PAGE_LIMIT, 1000));
 
-    const uploadData = await this.getUploadProcessInfo.execute(uploadId);
+    const uploadData = await this.getUploadProcessInfo.execute(uploadId, {
+      select: 'status _validDataFileId',
+      fileSelect: false,
+    });
 
     // throw error if upload information not found
     validateNotFound(uploadData, 'upload');
@@ -258,7 +261,10 @@ export class UploadController {
     @Query('page') page = Defaults.ONE,
     @Query('limit') limit = Defaults.PAGE_LIMIT
   ): Promise<PaginationResponseDto> {
-    const uploadData = await this.getUploadProcessInfo.execute(uploadId);
+    const uploadData = await this.getUploadProcessInfo.execute(uploadId, {
+      select: 'status _invalidDataFileId',
+      fileSelect: false,
+    });
 
     // throw error if upload information not found
     validateNotFound(uploadData, 'upload');

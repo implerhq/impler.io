@@ -96,9 +96,11 @@ export function useColumnsEditor({ templateId }: UseSchemaProps) {
     updateColumns(parsedColumns);
   };
   const onColumnUpdateError = (error: IErrorObject) => {
-    if (error.error && Array.isArray(error.message)) {
+    // commonApi joins array messages, the raw list is kept in `messages`
+    const errorMessages = (error as IErrorObject & { messages?: string[] }).messages ?? error.message;
+    if (error.error && Array.isArray(errorMessages)) {
       setColumnErrors(
-        error.message.reduce((acc: Record<number, string[]>, rawMessage) => {
+        errorMessages.reduce((acc: Record<number, string[]>, rawMessage) => {
           // Nest's ParseArrayPipe prefixes each item error with its 0-based index, e.g. "[12] name should not be empty"
           const match = /^\[(\d+)\]\s*(.*)$/.exec(String(rawMessage));
           const columnIndex = match ? Number(match[1]) + 1 : 0;

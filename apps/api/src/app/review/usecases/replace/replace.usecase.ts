@@ -19,7 +19,7 @@ export class Replace {
   }
 
   async execute(_uploadId: string, { column, caseSensitive, find, replace, matchEntireCell }: ReplaceCommand) {
-    const uploadInfo = await this.uploadRepository.findById(_uploadId);
+    const uploadInfo = await this.uploadRepository.findById(_uploadId, 'customSchema headings');
     const recordCollectionModal = this.dalService.getRecordCollection(_uploadId);
     const numberColumnHeadings = new Set<string>();
     const columns = JSON.parse(uploadInfo.customSchema);

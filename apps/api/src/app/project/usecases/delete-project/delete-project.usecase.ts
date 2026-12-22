@@ -10,13 +10,14 @@ export class DeleteProject {
   ) {}
 
   async execute(_projectId: string, _userId: string) {
-    const project = await this.projectRepository.findOne({ _id: _projectId, _userId });
+    // Only the owner's project is deleted; the deleted project is returned as before
+    const project = await this.projectRepository.delete({ _id: _projectId, _userId });
     if (!project) throw new DocumentNotFoundException('Project', _projectId);
 
     await this.environmentRepository.delete({
       _projectId: project._id,
     });
 
-    return this.projectRepository.delete({ _id: _projectId });
+    return project;
   }
 }

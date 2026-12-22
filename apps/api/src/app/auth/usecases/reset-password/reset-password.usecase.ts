@@ -6,7 +6,7 @@ import { EnvironmentRepository, UserRepository } from '@impler/dal';
 import { ResetPasswordCommand } from './reset-password.command';
 import { ApiException } from '@shared/exceptions/api.exception';
 import { AuthService } from '../../services/auth.service';
-import { SCREENS } from '@impler/shared';
+import { SCREENS, UserRolesEnum } from '@impler/shared';
 
 @Injectable()
 export class ResetPassword {
@@ -17,7 +17,10 @@ export class ResetPassword {
   ) {}
 
   async execute(command: ResetPasswordCommand): Promise<{ token: string; screen: SCREENS }> {
-    const user = await this.userRepository.findUserByToken(command.token);
+    const user = await this.userRepository.findUserByToken(
+      command.token,
+      '_id email firstName lastName isEmailVerified resetTokenDate'
+    );
     if (!user) {
       throw new ApiException('Bad token provided');
     }
@@ -44,11 +47,22 @@ export class ResetPassword {
       }
     );
 
-    const apiKey = this.environmentRepository.getApiKeyForUserId(user._id);
+    const apiKey = await this.environmentRepository.getApiKeyForUserId(user._id);
 
     return {
       screen: apiKey ? SCREENS.HOME : SCREENS.ONBOARD,
-      token: await this.authService.generateUserToken(user),
+      token: this.authService.getSignedToken(
+        {
+          _id: user._id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: apiKey?.role as UserRolesEnum,
+          accessToken: apiKey?.apiKey,
+          isEmailVerified: user.isEmailVerified,
+        },
+        apiKey?.projectId
+      ),
     };
   }
 }

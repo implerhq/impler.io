@@ -1,5 +1,4 @@
 import { DoMapping } from './do-mapping/do-mapping.usecase';
-import { GetMappings } from './get-mappings/get-mappings.usecase';
 import { UpdateMappings } from './update-mappings/update-mappings.usecase';
 import { FinalizeUpload } from './finalize-upload/finalize-upload.usecase';
 import { GetUpload } from '@shared/usecases/get-upload/get-upload.usecase';
@@ -12,7 +11,6 @@ import { PaymentAPIService } from '@impler/services';
 
 export const USE_CASES = [
   DoMapping,
-  GetMappings,
   UpdateMappings,
   FinalizeUpload,
   ValidateMapping,
@@ -25,7 +23,6 @@ export const USE_CASES = [
 export {
   DoMapping,
   ValidateMapping,
-  GetMappings,
   UpdateMappings,
   FinalizeUpload,
   ReanameFileHeadings,

@@ -10,7 +10,7 @@ import {
   EMAIL_SUBJECT,
 } from '@impler/shared';
 
-import { BubbleBaseService, EmailService, FileNameService, StorageService } from '@impler/services';
+import { EmailService, FileNameService, StorageService } from '@impler/services';
 import {
   UploadRepository,
   WebhookLogEntity,
@@ -28,7 +28,6 @@ const MIN_LIMIT = 0;
 const DEFAULT_PAGE = 1;
 
 export class SendBubbleDataConsumer extends BaseConsumer {
-  private bubbleBaseService: BubbleBaseService = new BubbleBaseService();
   private fileNameService: FileNameService = new FileNameService();
   private uploadRepository: UploadRepository = new UploadRepository();
   private templateRepository: TemplateRepository = new TemplateRepository();
@@ -40,6 +39,11 @@ export class SendBubbleDataConsumer extends BaseConsumer {
   async message(message: { content: string }) {
     const data = JSON.parse(message.content) as SendBubbleData;
     const uploadId = data.uploadId;
+    // A terminated import must stop sending the chunks still queued for it.
+    if (data.cache) {
+      const upload = await this.uploadRepository.findById(uploadId, 'status');
+      if (upload?.status === UploadStatusEnum.TERMINATED) return;
+    }
     const cachedData = data.cache || (await this.getInitialCachedData(uploadId));
 
     if (cachedData && cachedData.bubbleAppUrl) {
@@ -58,7 +62,6 @@ export class SendBubbleDataConsumer extends BaseConsumer {
         recordFormat: cachedData.recordFormat,
         page: cachedData.page || DEFAULT_PAGE,
         chunkSize: cachedData.chunkSize,
-        totalRecords: allDataJson.length,
         defaultValues: cachedData.defaultValues,
       });
 
@@ -132,15 +135,21 @@ export class SendBubbleDataConsumer extends BaseConsumer {
 
   private async getInitialCachedData(_uploadId: string): Promise<SendBubbleCachedData> {
     // Get Upload Information
-    const uploadata = await this.uploadRepository.getUploadProcessInformation(_uploadId);
-    if (uploadata._allDataFileId) return null;
-
-    const userEmail = await this.uploadRepository.getUserEmailFromUploadId(_uploadId);
+    const uploadata = await this.uploadRepository.getUploadProcessInformation(_uploadId, {
+      select: '_allDataFileId status _templateId customSchema extra customRecordFormat',
+      fileSelect: false,
+    });
+    if (uploadata?._allDataFileId || uploadata?.status === UploadStatusEnum.TERMINATED) return null;
 
     // Get template information
-    const templateData = await this.templateRepository.findById(uploadata._templateId, 'name');
+    const templateData = await this.templateRepository.findById(uploadata._templateId, 'name _projectId');
 
-    const bubbleDestination = await this.bubbleDestinationRepository.findOne({ _templateId: uploadata._templateId });
+    const userEmail = await this.uploadRepository.getUserEmailFromProjectId(templateData?._projectId);
+
+    const bubbleDestination = await this.bubbleDestinationRepository.findOne(
+      { _templateId: uploadata._templateId },
+      'bubbleAppUrl apiPrivateKey'
+    );
     if (!bubbleDestination) return null;
 
     const bubbleAppUrl = bubbleDestination.bubbleAppUrl;

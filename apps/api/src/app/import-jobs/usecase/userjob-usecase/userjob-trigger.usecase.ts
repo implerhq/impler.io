@@ -35,7 +35,7 @@ export class UserJobTriggerService {
     const updatedJob = await this.userJobRepository.findOneAndUpdate(
       { _id: jobId, nextRun: previousNextRun },
       updateBody,
-      { new: true }
+      { new: true, projection: { _id: 1 } }
     );
     if (!updatedJob) return false;
 

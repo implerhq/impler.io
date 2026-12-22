@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { API_KEYS, NOTIFICATION_KEYS } from '@config';
+import { API_KEYS, NOTIFICATION_KEYS, ALL_FEATURES_PLAN_META } from '@config';
 import { IErrorObject, ISubscriptionData } from '@impler/shared';
 import { usePlanMetaData } from 'store/planmeta.store.context';
 import { commonApi } from '@libs/api';
@@ -31,9 +31,8 @@ export function useActiveSubscriptionDetails({ projectId }: UseActiveSubscriptio
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
       onSuccess: (data) => {
-        data?.meta && setPlanMeta(data.meta as IPlanMeta);
-
-        return data.meta as IPlanMeta;
+        if (data?.meta) setPlanMeta(data.meta as IPlanMeta);
+        else if (!data) setPlanMeta(ALL_FEATURES_PLAN_META as IPlanMeta);
       },
       onError: () => {
         notify(NOTIFICATION_KEYS.ERROR_FETCHING_SUBSCRIPTION_DETAILS, {

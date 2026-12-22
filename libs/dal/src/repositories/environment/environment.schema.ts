@@ -20,6 +20,7 @@ const environmentSchema = new Schema(
         _userId: {
           type: Schema.Types.ObjectId,
           ref: 'User',
+          index: true,
         },
         joinedOn: {
           type: Schema.Types.Date,

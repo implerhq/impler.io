@@ -16,7 +16,7 @@ export function useAutoImportPhase2({ goNext }: IUseAutoImportPhase2Props) {
   const { api } = useAPIState();
   const { jobsInfo } = useJobsInfo();
   const [headings, setHeadings] = useState(
-    jobsInfo?.headings.map((heading) => ({ value: heading, label: heading, disabled: false })) || []
+    jobsInfo?.headings?.map((heading) => ({ value: heading, label: heading, disabled: false })) ?? []
   );
   const { control, handleSubmit, getValues, reset } = useForm<{ mappings: IUserJobMapping[] }>();
   const { isLoading: isMappingsLoading, data: mappings } = useQuery<
@@ -26,7 +26,8 @@ export function useAutoImportPhase2({ goNext }: IUseAutoImportPhase2Props) {
     string[]
   >(['getUserJobMappings', jobsInfo?._id], () => api.getUserJobMappings(jobsInfo?._id), {
     onSuccess(mappingsResponse) {
-      const allHeadings = jobsInfo.headings.map((heading) => ({ value: heading, label: heading, disabled: false }));
+      const allHeadings =
+        jobsInfo?.headings?.map((heading) => ({ value: heading, label: heading, disabled: false })) ?? [];
       const filteredHeadings = allHeadings.filter((headingItem) => !keysToOmit.has(headingItem.value));
 
       setHeadings(filteredHeadings);

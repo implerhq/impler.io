@@ -126,19 +126,8 @@ export const API_KEYS = {
 
   ONBOARD_USER: 'ONBOARD_USER',
 
-  CHECKOUT: 'CHECKOUT',
-
-  APPLY_COUPON_CODE: 'APPLY_COUPON_CODE',
-
   SUBSCRIBE: 'SUBSCRIBE',
   TRANSACTION_HISTORY: 'TRANSACTION_HISTORY',
-
-  PAYMENT_METHOD_DELETE: 'PAYMENT_METHOD_DELETE',
-  PAYMENT_METHOD_LIST: 'PAYMENT_METHOD_LIST',
-
-  ADD_PAYMENT_METHOD: 'ADD_PAYMENT_METHOD',
-  UPDATE_SUBSCRIPTION_PAYMENT_METHOD: 'UPDATE_PAYMENT_METHOD',
-  SAVE_INTENT_ID: 'SAVE_SETUP_INTENT_ID',
 
   FETCH_ACTIVE_SUBSCRIPTION: 'FETCH_ACTIVE_SUBSCRIPTION',
   CANCEL_SUBSCRIPTION: 'CANCEL_SUBSCRIPTION',
@@ -885,3 +874,43 @@ export const defaultWidgetAppereanceThemeDark = {
 };
 
 export const SAMPLE_DATE_FORMATS = ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD-MM-YYYY', 'MM-DD-YYYY'];
+
+// Used when the API reports no subscription (no payment gateway, e.g. self-hosted); matches the widget import config.
+export const ALL_FEATURES_PLAN_META = {
+  IMPORTED_ROWS: [],
+  IMAGE_IMPORT: true,
+  REMOVE_BRANDING: true,
+  AUTOMATIC_IMPORTS: true,
+  ADVANCED_VALIDATORS: true,
+  FREEZE_COLUMNS: true,
+  MANUAL_ENTRY: true,
+  DOWNLOAD_SAMPLE_FILE: true,
+  MAX_RECORDS: true,
+  REQUIRED_VALUES: true,
+  UNIQUE_VALUES: true,
+  DEFAULT_VALUES: true,
+  DATE_FORMATS: true,
+  BUBBLE_INTEGRATION: true,
+  ALTERNATE_COLUMN_KEYS: true,
+  DATA_SEEDING: true,
+  MULTI_SELECT_VALUES: true,
+  CUSTOM_CODE_VALIDATOR: true,
+  LENGTH_VALIDATION: true,
+  RANGE_VALIDATION: true,
+  DIGITS_VALIDATION: true,
+  MULTIPLE_COLUMNS_COMBINATION_UNIQUE_VALIDATION: true,
+  WEBHOOK_RETRY_SETTINGS: true,
+};
+
+export const API_ERROR_TYPES = {
+  NETWORK_ERROR: 'NETWORK_ERROR',
+};
+
+export const ERROR_MESSAGES = {
+  TITLE: 'Something went wrong',
+  GENERIC: 'Something went wrong. Please try again.',
+  NETWORK: 'Unable to connect. Please check your internet connection and try again.',
+  SERVER_NOT_RESPONDING: 'Server is not responding right now. Please try again.',
+  NO_PERMISSION: 'You do not have permission to do this.',
+  PROJECT_NOT_READY: 'Your project is still loading. Please try again in a moment.',
+};

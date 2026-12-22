@@ -1,14 +1,14 @@
 import * as bcrypt from 'bcryptjs';
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 
 import { UserRepository } from '@impler/dal';
 
 import { EmailService } from '@impler/services';
-import { LEAD_SIGNUP_USING } from '@shared/constants';
+import { APIMessages, LEAD_SIGNUP_USING } from '@shared/constants';
 import { SCREENS, EMAIL_SUBJECT, UserRolesEnum } from '@impler/shared';
 import { AuthService } from 'app/auth/services/auth.service';
 import { RegisterUserCommand } from './register-user.command';
-import { generateVerificationCode } from '@shared/helpers/common.helper';
+import { generateVerificationCode, isUserRegistrationDisabled } from '@shared/helpers/common.helper';
 import { UniqueEmailException } from '@shared/exceptions/unique-email.exception';
 
 @Injectable()
@@ -20,9 +20,8 @@ export class RegisterUser {
   ) {}
 
   async execute(command: RegisterUserCommand) {
-    const userWithEmail = await this.userRepository.findOne({
-      email: command.email,
-    });
+    if (isUserRegistrationDisabled()) throw new ForbiddenException(APIMessages.USER_REGISTRATION_DISABLED);
+    const userWithEmail = await this.userRepository.findOne({ email: command.email }, '_id');
     if (userWithEmail) {
       throw new UniqueEmailException();
     }

@@ -4,7 +4,6 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { UserJobImportStatusEnum } from '@impler/shared';
 import * as dayjs from 'dayjs';
 const parser = require('cron-parser');
-import parseCronExpression from '@impler/shared/src/utils/cronstrue';
 import { UserJobTriggerService } from 'app/import-jobs/usecase/userjob-usecase/userjob-trigger.usecase';
 
 @Injectable()
@@ -204,14 +203,6 @@ export class AutoImportJobsSchedular {
     const isPastEndDate = hasEndDate && dayjs(nextRunSchedule).isAfter(endsOn);
 
     return isPastEndDate ? undefined : nextRunSchedule;
-  }
-
-  async parseCronExpression(userCronExpression: string) {
-    if (!userCronExpression || userCronExpression.trim() === '') {
-      throw new Error('Cron expression is empty');
-    }
-
-    return parseCronExpression.toString(userCronExpression);
   }
 
   private isJobDueNow(nextRunDate: Date, currentDate: dayjs.Dayjs): boolean {

@@ -22,6 +22,13 @@ export const variables = {
   SHOW_IMAGE_ALERT_STORAGE_KEY: 'showImageAlert',
 };
 
+export const ERROR_MESSAGES = {
+  NETWORK: 'Unable to connect. Please check your internet connection and try again.',
+  GENERIC: 'Something went wrong. Please try again.',
+  SAVE_FAILED: 'Your changes could not be saved. Please try again.',
+  TITLE: 'Something went wrong',
+};
+
 export const AMPLITUDE = {
   OPEN: 'open',
   UPLOAD: 'upload',

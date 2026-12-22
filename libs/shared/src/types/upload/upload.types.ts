@@ -57,7 +57,7 @@ export enum QueuesEnum {
 
 export type CommonCachedData = {
   page: number;
-  email: string;
+  email?: string;
   callbackUrl: string;
   chunkSize: number;
   name: string; // template name
@@ -137,6 +137,7 @@ export type EndImportData = {
   uploadId: string;
   uploadedFileId?: string;
   destination: DestinationsEnum;
+  projectId?: string;
 };
 
 export interface IFileInformation {

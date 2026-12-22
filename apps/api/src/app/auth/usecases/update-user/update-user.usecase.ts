@@ -17,10 +17,7 @@ export class UpdateUser {
 
   async execute(_userId: string, data: UpdateUserCommand) {
     if (data.email) {
-      const userWithEmail = await this.userRepository.findOne({
-        email: data.email,
-        _id: { $ne: _userId },
-      });
+      const userWithEmail = await this.userRepository.findOne({ email: data.email, _id: { $ne: _userId } }, '_id');
       if (userWithEmail) {
         throw new UniqueEmailException();
       }

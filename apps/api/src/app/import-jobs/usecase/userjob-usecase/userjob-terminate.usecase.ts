@@ -8,14 +8,14 @@ export class UserJobTerminate {
   constructor(private readonly userJobRepository: UserJobRepository) {}
 
   async execute(_jobId: string): Promise<UserJobEntity> {
-    const userJob = await this.userJobRepository.findOne({ _id: _jobId });
-    if (!userJob) {
-      throw new DocumentNotFoundException(`Userjob`, _jobId);
-    }
-
-    return await this.userJobRepository.findOneAndUpdate(
+    const terminatedUserJob = await this.userJobRepository.findOneAndUpdate(
       { _id: _jobId },
       { $set: { status: UserJobImportStatusEnum.TERMINATED } }
     );
+    if (!terminatedUserJob) {
+      throw new DocumentNotFoundException(`Userjob`, _jobId);
+    }
+
+    return terminatedUserJob;
   }
 }

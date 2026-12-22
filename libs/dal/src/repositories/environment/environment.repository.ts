@@ -1,9 +1,11 @@
-import { Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { UserRolesEnum } from '@impler/shared';
 import { BaseRepository } from '../base-repository';
 import { EnvironmentEntity } from './environment.entity';
 import { Environment } from './environment.schema';
 import { ProjectEntity } from '../project';
+import { IUserDocument, User } from '../user/user.schema';
+import { UserEntity } from '../user/user.entity';
 
 export class EnvironmentRepository extends BaseRepository<EnvironmentEntity> {
   constructor() {
@@ -26,22 +28,8 @@ export class EnvironmentRepository extends BaseRepository<EnvironmentEntity> {
     );
   }
 
-  async findByApiKey(key: string) {
-    return await this.findOne({
-      key,
-    });
-  }
-
-  async getUserIdForApiKey(key: string) {
-    const apiKey = await this.findOne(
-      {
-        'apiKeys.key': key,
-      },
-      'apiKeys.$'
-    );
-
-    // eslint-disable-next-line no-magic-numbers
-    return apiKey ? apiKey.apiKeys[0]._userId : null;
+  async findByApiKey(key: string, select?: string) {
+    return await this.findOne({ key }, select);
   }
 
   async getUserEnvironmentProjects(userId: string): Promise<{ name: string; _id: string; isOwner: boolean }[]> {
@@ -80,9 +68,8 @@ export class EnvironmentRepository extends BaseRepository<EnvironmentEntity> {
   }
 
   async getApiKeyForUserId(userId: string): Promise<{ projectId: string; apiKey: string; role: string } | null> {
-    const userEnvironment = await this.findOne({
-      'apiKeys._userId': userId,
-    });
+    // apiKeys.$ keeps only the matched member, the one the role is read from
+    const userEnvironment = await this.findOne({ 'apiKeys._userId': userId }, '_projectId key apiKeys.$');
 
     if (userEnvironment) {
       const userApiKey = userEnvironment.apiKeys.find((apiKey) => apiKey._userId.toString() === String(userId));
@@ -97,10 +84,10 @@ export class EnvironmentRepository extends BaseRepository<EnvironmentEntity> {
     return null;
   }
 
-  async getProjectTeamMembers(projectId: string) {
+  async getProjectTeamMembers(projectId: string, userSelect = 'firstName lastName email profilePicture') {
     const environment = await Environment.findOne({ _projectId: projectId }, 'apiKeys').populate(
       'apiKeys._userId',
-      'firstName lastName email profilePicture'
+      userSelect
     );
 
     return environment.apiKeys;
@@ -134,22 +121,30 @@ export class EnvironmentRepository extends BaseRepository<EnvironmentEntity> {
       }
     );
   }
+  // The member with the project it belongs to, so callers check project access without reading members again
   async getTeamMemberDetails(memberId: string) {
     const envApiKeys = await Environment.findOne(
       {
         'apiKeys._id': new Types.ObjectId(memberId),
       },
-      'apiKeys'
+      '_projectId apiKeys.$'
     ).populate('apiKeys._userId', 'firstName lastName email profilePicture');
 
     // An unknown member id must reach the caller's not-found check instead of crashing here.
-    return envApiKeys?.apiKeys?.find((apiKey) => apiKey?._id?.toString() === memberId);
+    return {
+      teamMember: envApiKeys?.apiKeys?.find((apiKey) => apiKey?._id?.toString() === memberId),
+      _projectId: envApiKeys?._projectId?.toString(),
+    };
   }
 
+  // The owner's member entry with _userId populated to { _id, email }; only the owner's user row is read
   async getTeamOwnerDetails(projectId: string) {
-    const teamMembers = await this.getProjectTeamMembers(projectId);
-    const teamOwner = teamMembers.find((member) => member.isOwner);
+    const environment = await Environment.findOne({ _projectId: projectId }, 'apiKeys').lean();
+    const teamOwner = environment?.apiKeys?.find((member) => member?.isOwner);
+    if (!teamOwner) return null;
 
-    return teamOwner;
+    const ownerUser = await (User as Model<IUserDocument>).findById(teamOwner._userId, 'email').lean();
+
+    return { ...teamOwner, _userId: ownerUser as UserEntity };
   }
 }

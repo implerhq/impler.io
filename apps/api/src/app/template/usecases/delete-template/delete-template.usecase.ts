@@ -6,12 +6,12 @@ export class DeleteTemplate {
   constructor(private templateRepository: TemplateRepository) {}
 
   async execute(id: string, _projectId: string) {
-    // Verify template belongs to the user's project before deletion (IDOR protection)
-    const template = await this.templateRepository.findOne({ _id: id, _projectId });
+    // Delete is scoped by the user's project (IDOR protection); nothing deleted means not found or not theirs
+    const template = await this.templateRepository.delete({ _id: id, _projectId });
     if (!template) {
       throw new NotFoundException('Template not found or does not belong to this project');
     }
 
-    return this.templateRepository.delete({ _id: id, _projectId });
+    return template;
   }
 }

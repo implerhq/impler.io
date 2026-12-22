@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { modals } from '@mantine/modals';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import {
@@ -12,6 +12,7 @@ import {
   CloseButton,
   TextInput as Input,
   NumberInput,
+  Modal,
 } from '@mantine/core';
 
 import { ValidationTypesEnum } from '@impler/client';
@@ -96,6 +97,11 @@ export function ColumnForm({ onSubmit, data, isLoading, existingColumns }: Colum
     });
   }
 
+  const [pendingTypeChange, setPendingTypeChange] = useState<{
+    nextType: ColumnTypesEnum;
+    apply: (value: ColumnTypesEnum) => void;
+  } | null>(null);
+
   function onTypeChange(nextType: ColumnTypesEnum, onFieldChange: (value: ColumnTypesEnum) => void) {
     const hasIncompatibleValidations = fields.some(
       (field) =>
@@ -105,19 +111,8 @@ export function ColumnForm({ onSubmit, data, isLoading, existingColumns }: Colum
     );
 
     if (hasIncompatibleValidations) {
-      modals.openConfirmModal({
-        title: 'Change column type?',
-        centered: true,
-        children: (
-          <Text size="sm">
-            Changing the column type will remove the range, length or digits validations already configured for this
-            column. This cannot be undone.
-          </Text>
-        ),
-        labels: { confirm: 'Change type', cancel: 'Keep current type' },
-        confirmProps: { color: 'red' },
-        onConfirm: () => onFieldChange(nextType),
-      });
+      // asked in a modal inside this form: a modals-manager confirm replaced this form, so the new type was lost (RT-1)
+      setPendingTypeChange({ nextType, apply: onFieldChange });
 
       return;
     }
@@ -140,8 +135,25 @@ export function ColumnForm({ onSubmit, data, isLoading, existingColumns }: Colum
     );
   }
 
+  // A type change leaves the previous type's fields in the form; clear the ones the form sent so they are not saved
+  const onFormSubmit = (formData: IColumn) => {
+    if (formData.type !== data?.type) {
+      const cleared: Record<string, unknown> = {};
+      if (formData.type !== ColumnTypesEnum.SELECT) {
+        Object.assign(cleared, { selectValues: [], allowMultiSelect: false, delimiter: null });
+      }
+      if (formData.type !== ColumnTypesEnum.DATE) cleared.dateFormats = [];
+      if (formData.type !== ColumnTypesEnum.REGEX) Object.assign(cleared, { regex: null, regexDescription: null });
+      const editableData = formData as unknown as Record<string, unknown>;
+      Object.keys(cleared).forEach((key) => {
+        if (key in editableData) editableData[key] = cleared[key];
+      });
+    }
+    onSubmit(formData);
+  };
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <form onSubmit={handleSubmit(onFormSubmit)}>
       <Stack spacing="xs">
         <Group style={{ alignItems: 'flex-start' }}>
           <Stack spacing={0} style={{ flexGrow: 1 }}>
@@ -562,6 +574,32 @@ export function ColumnForm({ onSubmit, data, isLoading, existingColumns }: Colum
           </Button>
         </Stack>
       </Stack>
+      <Modal
+        centered
+        zIndex={1000}
+        title="Change column type?"
+        opened={!!pendingTypeChange}
+        onClose={() => setPendingTypeChange(null)}
+      >
+        <Text size="sm">
+          Changing the column type will remove the range, length or digits validations already configured for this
+          column. This cannot be undone.
+        </Text>
+        <Group position="right" mt="md">
+          <Button variant="outline" onClick={() => setPendingTypeChange(null)}>
+            Keep current type
+          </Button>
+          <Button
+            color="red"
+            onClick={() => {
+              pendingTypeChange?.apply(pendingTypeChange.nextType);
+              setPendingTypeChange(null);
+            }}
+          >
+            Change type
+          </Button>
+        </Group>
+      </Modal>
     </form>
   );
 }

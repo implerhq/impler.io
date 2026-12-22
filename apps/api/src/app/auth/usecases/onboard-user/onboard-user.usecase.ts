@@ -25,16 +25,11 @@ export class OnboardUser {
       })
     );
 
-    await this.userRepository.update(
+    const updatedUser = await this.userRepository.findOneAndUpdate(
       { _id: command._userId },
-      {
-        role: command.role,
-        companySize: command.companySize,
-        source: command.source,
-      }
+      { role: command.role, companySize: command.companySize, source: command.source },
+      { new: true, projection: 'firstName lastName email source role signupMethod companySize' }
     );
-
-    const updatedUser = await this.userRepository.findOne({ _id: command._userId });
     if (updatedUser) {
       try {
         const userData = {

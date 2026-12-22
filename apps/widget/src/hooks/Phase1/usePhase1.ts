@@ -96,12 +96,6 @@ export function usePhase1({ goNext, texts, onManuallyEnterData }: IUsePhase1Prop
         ) {
           throw new Error(WIDGET_FEATURES_EXCEPTION_MESSAGES.APPEARANCE_CUSTOMIZATION);
         }
-
-        /*
-         * if (schema && !importConfig.RUNTIME_SCHEMA) {
-         *   throw new Error(`Your current plan does not support providing runtime schema`);
-         * }
-         */
       } catch (error) {
         throw error;
       }

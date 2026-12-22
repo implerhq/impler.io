@@ -278,23 +278,6 @@ export function Container({ children }: PropsWithChildren<{}>) {
                 root: {
                   borderRadius: 'var(--border-radius)',
 
-                  /*
-                   *'&[data-variant=filled]': {
-                   *backgroundColor: 'var(--button-primary-background)',
-                   *borderColor: 'var(--button-primary-border-color)',
-                   *border: '1px solid var(--button-primary-border-color)',
-                   *'.mantine-Button-label': {
-                   *  color: 'var(--button-primary-color)',
-                   *},
-                   *'&:hover': {
-                   *  backgroundColor: 'var(--button-primary-background-hover)',
-                   *  borderColor: 'var(--button-primary-border-hover)',
-                   *  border: '1px solid var(--button-primary-border-hover)',
-                   *  boxShadow: 'var(--button-primary-shadow)',
-                   *},
-                   *},
-                   */
-
                   '&:not([data-variant])': {
                     backgroundColor: 'var(--button-primary-background)',
                     borderColor: 'var(--button-primary-border-color)',
@@ -543,17 +526,6 @@ export function Container({ children }: PropsWithChildren<{}>) {
                     },
                   },
                 },
-
-                /*
-                 * Optional: selected row style
-                 * 'tbody tr[data-selected="true"]': {
-                 *   backgroundColor: 'var(--button-primary-background)',
-                 *   color: 'var(--button-primary-color)',
-                 *   '&:hover': {
-                 *     backgroundColor: 'var(--button-primary-background-hover)',
-                 *   },
-                 * },
-                 */
               }),
             },
             Input: {

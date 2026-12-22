@@ -43,6 +43,7 @@ interface IRunData {
   uniqueCombinations: Record<string, string[]>;
   validationErrorMessages: ValidationErrorMessages;
   multiSelectColumnHeadings: Record<string, string>;
+  schemaKeys?: string[];
 }
 
 interface ISaveResults {
@@ -368,7 +369,10 @@ export class BaseReview {
         else message = ' ' + error.message;
         break;
       case error.keyword === 'enum':
-        message = `${String(data)} must be from list [${error.params.allowedValues}]`;
+        // optional selects also allow '' (an empty cell); leave it out of the list shown to the user
+        message = `${String(data)} must be from list [${(error.params.allowedValues || [])
+          .filter((value) => value !== '')
+          .join(',')}]`;
         break;
       case error.keyword === 'regexp':
         message = `${String(data)} must match the pattern ${new RegExp(
@@ -463,6 +467,17 @@ export class BaseReview {
       }
     );
   }
+  // #727: a row whose template columns are all empty (e.g. nothing was mapped) is not a record to review
+  isEmptyRecord(passRecord: Record<string, unknown>, schemaKeys?: string[]): boolean {
+    if (!schemaKeys?.length) return false;
+
+    return schemaKeys.every((key) => {
+      const value = passRecord?.[key];
+
+      return value == null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length);
+    });
+  }
+
   async normalRun({
     csvFileStream,
     validator,
@@ -471,6 +486,7 @@ export class BaseReview {
     dateFormats,
     dataStream,
     headerRow,
+    schemaKeys,
     uniqueCombinations,
     numberColumnHeadings,
     validationErrorMessages,
@@ -478,6 +494,7 @@ export class BaseReview {
   }: IRunData): Promise<ISaveResults> {
     return new Promise(async (resolve, reject) => {
       let totalRecords = -1,
+        skippedRecords = 0,
         invalidRecords = 0,
         validRecords = 0;
       Papa.parse(csvFileStream, {
@@ -492,6 +509,11 @@ export class BaseReview {
               checkRecord: Record<string, unknown>;
               passRecord: Record<string, unknown>;
             } = this.formatRecord({ headings, multiSelectColumnHeadings, record, numberColumnHeadings });
+            if (this.isEmptyRecord(recordObj.passRecord, schemaKeys)) {
+              skippedRecords++;
+
+              return;
+            }
             const validationResultItem = this.validateRecord({
               index: totalRecords,
               checkRecord: recordObj.checkRecord,
@@ -518,7 +540,7 @@ export class BaseReview {
           resolve({
             uploadId,
             invalidRecords,
-            totalRecords,
+            totalRecords: totalRecords - skippedRecords,
             validRecords,
           });
         },
@@ -680,6 +702,7 @@ export class BaseReview {
     uploadId,
     extra,
     headerRow,
+    schemaKeys,
     dateFormats,
     csvFileStream,
     uniqueCombinations,
@@ -705,6 +728,7 @@ export class BaseReview {
                 checkRecord: Record<string, unknown>;
                 passRecord: Record<string, unknown>;
               } = this.formatRecord({ headings, multiSelectColumnHeadings, record, numberColumnHeadings });
+              if (this.isEmptyRecord(recordObj.passRecord, schemaKeys)) return;
               const validationResultItem = this.validateRecord({
                 index: recordsCount,
                 checkRecord: recordObj.checkRecord,

@@ -71,7 +71,7 @@ function ImportDetails() {
           onIntegrationClick();
           break;
         case WelcomeConfigureStepModalActionEnum.TalkWithTeam:
-          window.open(CONSTANTS.IMPLER_CAL_QUICK_MEETING, '_blank');
+          window.open(CONSTANTS.IMPLER_CAL_QUICK_MEETING, '_blank', 'noopener,noreferrer');
           break;
         default:
           break;

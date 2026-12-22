@@ -1,6 +1,8 @@
 import { useCallback, useRef, useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { IRecord } from '@impler/shared';
+import { IErrorObject, IRecord } from '@impler/shared';
+import { notifier } from '@util';
+import { ERROR_MESSAGES } from '@config';
 import { useAPIState } from '@store/api.context';
 import { useAppState } from '@store/app.context';
 
@@ -26,7 +28,7 @@ export function useBatchedUpdateRecord({ batchSize = 125, delay = 100, onUpdate 
   const isProcessingRef = useRef<boolean>(false);
   const updateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const { mutate: updateRecordBatch } = useMutation<IRecord[], Error, UpdateRecord[], [string]>(
+  const { mutate: updateRecordBatch } = useMutation<IRecord[], IErrorObject, UpdateRecord[], [string]>(
     ['update-records'],
     (records) => api.updateRecords(uploadInfo._id, records),
     {
@@ -37,6 +39,15 @@ export function useBatchedUpdateRecord({ batchSize = 125, delay = 100, onUpdate 
         } else {
           processBatch();
         }
+      },
+      onError: (error) => {
+        // release the lock so later edits still flush
+        isProcessingRef.current = false;
+        notifier.showError({
+          title: error?.error || ERROR_MESSAGES.TITLE,
+          message: ERROR_MESSAGES.SAVE_FAILED,
+        });
+        if (Object.keys(updateQueueRef.current).length > 0) scheduleUpdate();
       },
     }
   );

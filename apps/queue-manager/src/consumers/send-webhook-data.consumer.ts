@@ -60,6 +60,11 @@ export class SendWebhookDataConsumer extends BaseConsumer {
     const isRetry = data.isRetry || false;
 
     try {
+      // A terminated import must stop sending the chunks still queued for it.
+      if (data.cache) {
+        const upload = await this.uploadRepository.findById(uploadId, 'status');
+        if (upload?.status === UploadStatusEnum.TERMINATED) return;
+      }
       const cachedData = data.cache || (await this.getInitialCachedData(uploadId));
 
       if (cachedData && cachedData.callbackUrl) {
@@ -78,6 +83,7 @@ export class SendWebhookDataConsumer extends BaseConsumer {
         let currentPage = cachedData.page || DEFAULT_PAGE;
         const startPage = currentPage;
         const PAGES_TO_PROCESS = 50; // Process 50 pages per message to speed up but allow heartbeats
+        const pageResults: { response: Partial<WebhookLogEntity>; allData: Record<string, any> }[] = [];
 
         while (currentPage <= totalPages && currentPage < startPage + PAGES_TO_PROCESS) {
           const { sendData, page } = this.buildSendData({
@@ -91,7 +97,6 @@ export class SendWebhookDataConsumer extends BaseConsumer {
             page: currentPage,
             recordFormat: cachedData.recordFormat,
             chunkFormat: cachedData.chunkFormat,
-            totalRecords: allDataJson.length,
             imageHeadings: cachedData.imageHeadings,
             multiSelectHeadings: cachedData.multiSelectHeadings,
           });
@@ -112,19 +117,19 @@ export class SendWebhookDataConsumer extends BaseConsumer {
           };
 
           const response = await this.makeApiCall(allData);
-
-          await this.makeResponseEntry({
-            data: response,
-            projectId: cachedData.projectId,
-            importName: cachedData.name,
-            url: cachedData.callbackUrl,
-            retryInterval: cachedData.retryInterval,
-            retryCount: cachedData.retryCount,
-            allData,
-          });
+          pageResults.push({ response, allData });
 
           currentPage += 1;
         }
+
+        await this.makeResponseEntries({
+          pageResults,
+          projectId: cachedData.projectId,
+          importName: cachedData.name,
+          url: cachedData.callbackUrl,
+          retryInterval: cachedData.retryInterval,
+          retryCount: cachedData.retryCount,
+        });
 
         if (currentPage <= totalPages) {
           // Queue next batch
@@ -141,12 +146,18 @@ export class SendWebhookDataConsumer extends BaseConsumer {
         }
       }
     } catch (error) {
-      console.error(`[SendWebhookDataConsumer] Failed to process webhook for upload ${uploadId}:`, error?.message || error);
+      console.error(
+        `[SendWebhookDataConsumer] Failed to process webhook for upload ${uploadId}:`,
+        error?.message || error
+      );
       // Update upload status to reflect the failure
       try {
         await this.uploadRepository.update({ _id: uploadId }, { status: UploadStatusEnum.COMPLETED });
       } catch (updateError) {
-        console.error(`[SendWebhookDataConsumer] Failed to update upload status for ${uploadId}:`, updateError?.message);
+        console.error(
+          `[SendWebhookDataConsumer] Failed to update upload status for ${uploadId}:`,
+          updateError?.message
+        );
       }
     }
   }
@@ -212,16 +223,21 @@ export class SendWebhookDataConsumer extends BaseConsumer {
 
   private async getInitialCachedData(_uploadId: string): Promise<SendWebhookCachedData> {
     // Get Upload Information
-    const uploadata = await this.uploadRepository.getUploadProcessInformation(_uploadId);
+    const uploadata = await this.uploadRepository.getUploadProcessInformation(_uploadId, {
+      select:
+        '_allDataFileId status _templateId customSchema authHeaderValue _uploadedFileId extra customRecordFormat customChunkFormat',
+      fileSelect: 'originalName',
+    });
 
-    if (uploadata?._allDataFileId) return null;
-
-    const userEmail = await this.uploadRepository.getUserEmailFromUploadId(_uploadId);
+    if (uploadata?._allDataFileId || uploadata?.status === UploadStatusEnum.TERMINATED) return null;
 
     // Get template information
-    const templateData = await this.templateRepository.findById(uploadata._templateId, 'name _projectId code');
+    const templateData = await this.templateRepository.findById(uploadata._templateId, 'name _projectId');
 
-    const webhookDestination = await this.webhookDestinationRepository.findOne({ _templateId: uploadata._templateId });
+    const webhookDestination = await this.webhookDestinationRepository.findOne(
+      { _templateId: uploadata._templateId },
+      'callbackUrl chunkSize authHeaderName retryInterval retryCount'
+    );
 
     const defaultValueObj = {};
     const multiSelectHeadings = {};
@@ -245,8 +261,8 @@ export class SendWebhookDataConsumer extends BaseConsumer {
       page: 1,
       authHeaderName: webhookDestination?.authHeaderName,
       authHeaderValue: uploadata.authHeaderValue,
-      retryInterval: webhookDestination.retryInterval,
-      retryCount: webhookDestination.retryCount,
+      retryInterval: webhookDestination?.retryInterval,
+      retryCount: webhookDestination?.retryCount,
       allDataFilePath: this.fileNameService.getAllJsonDataFilePath(_uploadId),
       fileName: (uploadata._uploadedFileId as unknown as FileEntity)?.originalName,
       extra: uploadata.extra,
@@ -255,34 +271,48 @@ export class SendWebhookDataConsumer extends BaseConsumer {
       chunkFormat: uploadata.customChunkFormat,
       multiSelectHeadings,
       imageHeadings,
-      email: userEmail,
     };
   }
 
-  private async makeResponseEntry({
-    data,
+  private async makeResponseEntries({
+    pageResults,
     importName,
     projectId,
     url,
-    allData,
     retryInterval,
     retryCount,
   }: {
-    data: Partial<WebhookLogEntity>;
+    pageResults: { response: Partial<WebhookLogEntity>; allData: Record<string, any> }[];
     importName: string;
     projectId: string;
     url: string;
     retryCount?: number;
     retryInterval?: number;
-    allData: Record<string, any>;
   }) {
-    const webhookLog = await this.webhookLogRepository.create(data);
+    if (!pageResults.length) return;
 
-    if (data.status === StatusEnum.FAILED) {
-      const environment = await this.environmentRepository.getProjectTeamMembers(projectId);
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore
-      const teamMemberEmails = environment.map((teamMember) => teamMember._userId.email);
+    // insertMany keeps input order, so webhookLogs[index] belongs to pageResults[index]
+    const webhookLogs = await this.webhookLogRepository.createMany(
+      pageResults.map((pageResult) => pageResult.response) as WebhookLogEntity[]
+    );
+    const failedIndexes = pageResults
+      .map((pageResult, index) => (pageResult.response?.status === StatusEnum.FAILED ? index : -1))
+      .filter((index) => index >= 0);
+    if (!failedIndexes.length) return;
+
+    const environment = await this.environmentRepository.getProjectTeamMembers(projectId);
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    const teamMemberEmails = environment.map((teamMember) => teamMember._userId.email);
+    const emailSender = {
+      subject: `${EMAIL_SUBJECT.ERROR_SENDING_WEBHOOK_DATA} ${importName}`,
+      from: process.env.ALERT_EMAIL_FROM,
+      senderName: process.env.EMAIL_FROM_NAME,
+    };
+    const retryRequests = [];
+    for (const index of failedIndexes) {
+      const data = pageResults[index].response;
+      const webhookLog = webhookLogs[index];
       const emailContents = this.emailService.getEmailContent({
         type: 'ERROR_SENDING_WEBHOOK_DATA',
         data: {
@@ -294,32 +324,24 @@ export class SendWebhookDataConsumer extends BaseConsumer {
         },
       });
       await Promise.all(
-        teamMemberEmails.map((email) =>
-          this.emailService.sendEmail({
-            to: email,
-            subject: `${EMAIL_SUBJECT.ERROR_SENDING_WEBHOOK_DATA} ${importName}`,
-            html: emailContents,
-            from: process.env.ALERT_EMAIL_FROM,
-            senderName: process.env.EMAIL_FROM_NAME,
-          })
-        )
+        teamMemberEmails.map((email) => this.emailService.sendEmail({ to: email, html: emailContents, ...emailSender }))
       );
 
       if (retryCount && retryInterval) {
-        await this.failedWebhookRetryRequestsRepository.create({
-          _webhookLogId: webhookLog._id,
-          dataContent: allData,
+        retryRequests.push({
+          _webhookLogId: webhookLog?._id,
+          dataContent: pageResults[index].allData,
           retryCount,
           retryInterval,
           nextRequestTime: this.getNextTime(retryInterval).toDate(),
-          _uploadId: webhookLog._uploadId,
+          _uploadId: webhookLog?._uploadId,
           importName: importName,
-          error: webhookLog.error,
+          error: webhookLog?.error,
         });
       }
     }
 
-    return webhookLog;
+    if (retryRequests.length) await this.failedWebhookRetryRequestsRepository.createMany(retryRequests);
   }
 
   private async finalizeUpload(uploadId: string) {

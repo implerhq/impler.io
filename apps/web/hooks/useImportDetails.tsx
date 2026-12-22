@@ -2,7 +2,7 @@ import { useRouter } from 'next/router';
 import { modals } from '@mantine/modals';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { notify } from '@libs/notify';
 import { track } from '@libs/amplitude';
 import { useAppState } from 'store/app.context';
@@ -54,6 +54,7 @@ export function useImportDetails({ templateId }: useImportDetailProps) {
         queryClient.invalidateQueries([API_KEYS.TEMPLATE_DETAILS, templateId]);
         notify(NOTIFICATION_KEYS.IMPORT_UPDATED);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
   const { mutate: deleteImport } = useMutation<ITemplate, IErrorObject, void, (string | undefined)[]>(
@@ -69,6 +70,7 @@ export function useImportDetails({ templateId }: useImportDetailProps) {
         notify(NOTIFICATION_KEYS.IMPORT_DELETED);
         router.replace(ROUTES.IMPORTS);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 

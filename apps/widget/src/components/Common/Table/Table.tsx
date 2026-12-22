@@ -256,8 +256,9 @@ export const Table = forwardRef<HotTableClass, TableProps>(
           }
         }}
         afterGetColHeader={(i, TH) => {
+          // heading text comes from user data, render it as text not HTML
           TH.innerHTML = '';
-          TH.innerHTML = headings[i];
+          TH.textContent = headings[i] ?? '';
 
           if (!selectEnabled && i < 0) {
             TH.innerHTML = '#';

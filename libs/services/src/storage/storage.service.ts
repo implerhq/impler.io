@@ -217,6 +217,8 @@ export class S3StorageService implements StorageService {
     const command = new GetObjectCommand({
       Bucket: process.env.S3_BUCKET_NAME,
       Key: key,
+      // signed URLs are only used for downloads: send as an attachment so a plain link (the CORS fallback) saves the file
+      ResponseContentDisposition: `attachment; filename="${key.split('/').pop()}"`,
     });
 
     return getSignedUrl(this.s3, command, { expiresIn: 3600 });

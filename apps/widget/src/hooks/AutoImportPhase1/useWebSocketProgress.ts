@@ -25,7 +25,6 @@ export const useWebSocketProgress = ({
   const [errorData, setErrorData] = useState<IErrorData | null>(null);
   const [abortedData, setAbortedData] = useState<ISessionAbortedData | null>(null);
 
-  // const webSocketSessionIdRef = useRef<string | null>(null);
   const reconnectAttempts = useRef(0);
   const isIntentionalDisconnectRef = useRef(false);
 
@@ -141,7 +140,6 @@ export const useWebSocketProgress = ({
       }
 
       socket.emit('leave-session', { sessionId });
-      // webSocketSessionIdRef.current = null;
     },
     [socket]
   );

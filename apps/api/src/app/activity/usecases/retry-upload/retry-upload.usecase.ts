@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { UploadRepository, TemplateRepository, WebhookDestinationRepository } from '@impler/dal';
 import { QueueService } from '@shared/services/queue.service';
 import { QueuesEnum, DestinationsEnum } from '@impler/shared';
@@ -16,16 +16,19 @@ export class RetryUpload {
     const upload = await this.uploadRepository.findById(uploadId);
 
     if (!upload) {
-      throw new Error('Upload not found');
+      throw new NotFoundException('Upload not found');
     }
 
-    const template = await this.templateRepository.findOne({ _id: upload._templateId });
+    const template = await this.templateRepository.findOne({ _id: upload._templateId }, 'destination');
 
     if (!template || template.destination !== DestinationsEnum.WEBHOOK) {
       throw new BadRequestException('Template does not have a webhook destination');
     }
 
-    const webhookDestination = await this.webhookDestinationRepository.findOne({ _templateId: upload._templateId });
+    const webhookDestination = await this.webhookDestinationRepository.findOne(
+      { _templateId: upload._templateId },
+      '_id'
+    );
 
     if (!webhookDestination) {
       throw new BadRequestException('Webhook destination not found for template');

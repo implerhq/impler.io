@@ -15,7 +15,7 @@ import {
   ValidatorRepository,
   FileRepository,
   DalService,
-  TemplateEntity,
+  UploadEntity,
   TemplateRepository,
   EnvironmentRepository,
 } from '@impler/dal';
@@ -47,15 +47,15 @@ export class DoReview extends BaseReview {
     super();
   }
 
-  async execute(_uploadId: string) {
+  // uploadInfo is the upload the controller already read, so uploads is not read again here
+  async execute({ _uploadId, uploadInfo }: { _uploadId: string; uploadInfo: UploadEntity }) {
     console.log('Called The Do Review.execute');
     this._modal = this.dalService.getRecordCollection(_uploadId);
-    const userEmail = await this.uploadRepository.getUserEmailFromUploadId(_uploadId);
-
-    const uploadInfo = await this.uploadRepository.getUploadWithTemplate(_uploadId, ['name']);
     if (!uploadInfo) {
       throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
     }
+    const template = await this.templateRepository.findById(uploadInfo._templateId, 'name _projectId');
+    const userEmail = await this.uploadRepository.getUserEmailFromProjectId(template?._projectId);
     const dateFormats: Record<string, string[]> = {};
     const uniqueItems: Record<string, Set<any>> = {};
     const columns = JSON.parse(uploadInfo.customSchema);
@@ -108,13 +108,10 @@ export class DoReview extends BaseReview {
     const validator = ajv.compile(schema);
 
     const uploadedFileInfo = await this.fileRepository.findById(uploadInfo._uploadedFileId, 'path');
-    const validations = await this.validatorRepository.findOne(
-      { _templateId: (uploadInfo._templateId as unknown as TemplateEntity)._id },
-      'onBatchInitialize'
-    );
+    const validations = await this.validatorRepository.findOne({ _templateId: template?._id }, 'onBatchInitialize');
 
     const response: ISaveResults = {
-      _templateId: (uploadInfo._templateId as unknown as TemplateEntity)._id,
+      _templateId: template?._id,
       uploadId: _uploadId,
       totalRecords: 0,
       validRecords: 0,
@@ -144,6 +141,7 @@ export class DoReview extends BaseReview {
         multiSelectColumnHeadings,
         validationErrorMessages,
         headerRow: uploadInfo.headerRow,
+        schemaKeys: (columns as ITemplateSchemaItem[]).map((column) => column?.key),
       });
 
       await this.processBatches({
@@ -165,14 +163,12 @@ export class DoReview extends BaseReview {
             data: {
               error: error.output ? JSON.stringify(error.output, null, 2).replace(/\\+"/g, '"') : 'Uncaught error',
               importId: _uploadId,
-              importName: (uploadInfo._templateId as unknown as TemplateEntity).name,
+              importName: template?.name,
               time: new Date().toString(),
             },
           });
           errorEmailContents.push({
-            subject: `${EMAIL_SUBJECT.ERROR_EXECUTING_VALIDATION_CODE} ${
-              (uploadInfo._templateId as unknown as TemplateEntity).name
-            }`,
+            subject: `${EMAIL_SUBJECT.ERROR_EXECUTING_VALIDATION_CODE} ${template?.name}`,
             content: emailContent,
           });
         },
@@ -191,6 +187,7 @@ export class DoReview extends BaseReview {
         validationErrorMessages,
         multiSelectColumnHeadings,
         headerRow: uploadInfo.headerRow,
+        schemaKeys: (columns as ITemplateSchemaItem[]).map((column) => column?.key),
       });
       response.invalidRecords = invalidRecords;
       response.totalRecords = totalRecords;
@@ -211,7 +208,7 @@ export class DoReview extends BaseReview {
     }
 
     try {
-      await this.saveResults(response);
+      await this.saveResults({ ...response, userEmail, _projectId: template?._projectId });
     } catch (error) {
       const emailContents = this.emailService.getEmailContent({
         type: 'IMPORT_LIMIT_EXCEEDED_EMAIL',
@@ -260,13 +257,19 @@ export class DoReview extends BaseReview {
     };
   }
 
-  private async saveResults({ uploadId, totalRecords, validRecords, invalidRecords, _templateId }: ISaveResults) {
-    const userExternalIdOrEmail = await this.uploadRepository.getUserEmailFromUploadId(uploadId);
-
+  private async saveResults({
+    uploadId,
+    userEmail,
+    _projectId,
+    _templateId,
+    totalRecords,
+    validRecords,
+    invalidRecords,
+  }: ISaveResults & { userEmail: string; _projectId: string }) {
     try {
       await this.paymentAPIService.createEvent(
         { units: totalRecords, billableMetricCode: BILLABLEMETRIC_CODE_ENUM.ROWS },
-        userExternalIdOrEmail
+        userEmail
       );
 
       // Only update database if payment event creation succeeds
@@ -293,8 +296,7 @@ export class DoReview extends BaseReview {
         }
       );
     } catch (error) {
-      const template = await this.templateRepository.findById(_templateId);
-      const environment = await this.environmentRepository.getProjectTeamMembers(template._projectId);
+      const environment = await this.environmentRepository.getProjectTeamMembers(_projectId);
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       const teamMemberEmails = environment.map((teamMember) => teamMember._userId.email);

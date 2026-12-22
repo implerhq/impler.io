@@ -12,6 +12,7 @@ import {
   IMAGE_URL_CHECK_TIMEOUT_MS,
   IMAGE_URL_CHECK_CONCURRENCY,
   Defaults,
+  isUrlSafeForServerRequest,
 } from '@impler/shared';
 
 import { SendImportJobDataConsumer } from './send-import-job-data.consumer';
@@ -56,7 +57,7 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
       this.jobMappingRepository.find({ _jobId: jobId }, 'key path'),
       this.columnRepository.find(
         { _templateId: userJob?._templateId },
-        'key type isRequired regex selectValues validations allowMultiSelect delimiter defaultValue'
+        'key type isRequired regex selectValues validations allowMultiSelect delimiter defaultValue maxImageSize'
       ),
       this.templateRepository.findById(userJob?._templateId, 'name'),
       this.webhookDestinationRepository.findOne(
@@ -134,7 +135,7 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
       const batchResult = await rssXmlService.getBatchXMLKeyValuesByPaths(parsedXMLData?.xmlData, mappings);
       const mappedData = await rssXmlService.mappingFunction(mappings, batchResult);
 
-      const validationResult = this.validateData({ userJob, columns, mappedData });
+      const validationResult = await this.validateData({ userJob, columns, mappedData });
 
       if (validationResult.hasInvalidRecords) {
         await this.userJobRepository.update({ _id: jobId }, { $set: { isInvalidRecords: true } });
@@ -148,7 +149,8 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
     }
   }
 
-  private validateData({
+  // async because image columns with a size limit fetch the image sizes before validating
+  private async validateData({
     userJob,
     columns,
     mappedData,
@@ -156,7 +158,7 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
     userJob: UserJobEntity;
     columns: ColumnEntity[];
     mappedData: Record<string, unknown>[];
-  }): IValidationResult {
+  }): Promise<IValidationResult> {
     try {
       if (!columns || columns.length === 0) {
         return {
@@ -420,12 +422,21 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
   }
 
   private async getImageSizeInBytes(url: string): Promise<number | null> {
+    // image URLs come from the customer's feed: never call internal or private addresses (SSRF), even via redirects
+    if (!isUrlSafeForServerRequest(url)) return null;
     try {
-      const response = await axios.head(url, { timeout: IMAGE_URL_CHECK_TIMEOUT_MS });
+      const response = await axios.head(url, {
+        timeout: IMAGE_URL_CHECK_TIMEOUT_MS,
+        beforeRedirect: (redirectOptions: { href?: string }) => {
+          if (!isUrlSafeForServerRequest(redirectOptions?.href)) throw new Error('URL points to a restricted address');
+        },
+      });
       const contentLength = response.headers['content-length'];
 
       return contentLength ? Number(contentLength) : null;
     } catch (error) {
+      console.error(`[AutoImport] Could not read image size for ${url}:`, error?.message || error);
+
       return null;
     }
   }
@@ -450,16 +461,15 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
     }
 
     const urlList = Array.from(urls);
-    let nextIndex = 0;
-    const runWorker = async (): Promise<void> => {
-      while (nextIndex < urlList.length) {
-        const url = urlList[nextIndex];
-        nextIndex++;
-        sizeCache.set(url, await this.getImageSizeInBytes(url));
-      }
-    };
-    const workers = Array.from({ length: Math.min(IMAGE_URL_CHECK_CONCURRENCY, urlList.length) }, () => runWorker());
-    await Promise.all(workers);
+    const concurrency = Math.min(IMAGE_URL_CHECK_CONCURRENCY, urlList.length);
+    // each worker takes every concurrency-th URL, so at most `concurrency` HEAD requests run at once
+    await Promise.all(
+      Array.from({ length: concurrency }, async (_, worker) => {
+        for (let index = worker; index < urlList.length; index += concurrency) {
+          sizeCache.set(urlList[index], await this.getImageSizeInBytes(urlList[index]));
+        }
+      })
+    );
 
     return sizeCache;
   }

@@ -144,7 +144,8 @@ export class MultiSelectEditor extends BaseEditor {
           break;
         case 'Escape':
           e.preventDefault();
-          this.close();
+          // ends the edit in Handsontable too and keeps the original value
+          this.cancelChanges();
           break;
         default:
           if (this.timer) {

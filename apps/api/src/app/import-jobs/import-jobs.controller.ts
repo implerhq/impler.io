@@ -14,6 +14,7 @@ import {
 import { ACCESS_KEY_NAME } from '@impler/shared';
 import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { IProjectAccess } from '@shared/framework/auth.guard';
+import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 import { UpdateJobDto, CreateUserJobDto, UpdateJobMappingDto } from './dtos';
 
 @ApiTags('Import Jobs')
@@ -51,7 +52,7 @@ export class ImportJobsController {
   @Get(':jobId/mappings')
   @ApiOperation({ summary: 'Fetch the User-Job Mapping Information based on jobId' })
   @ApiSecurity(ACCESS_KEY_NAME)
-  async getImportJobInfoRoute(@Param('jobId') _jobId: string) {
+  async getImportJobInfoRoute(@Param('jobId', ValidateMongoId) _jobId: string) {
     return this.getColumnSchemaMapping.execute(_jobId);
   }
 
@@ -87,13 +88,13 @@ export class ImportJobsController {
 
   @Delete('/user/:externalUserId/:jobId')
   @ApiOperation({ summary: 'Delete User-Job' })
-  async deleteJob(@Param('externalUserId') externalUserId: string, @Param('jobId') _jobId: string) {
+  async deleteJob(@Param('externalUserId') externalUserId: string, @Param('jobId', ValidateMongoId) _jobId: string) {
     return await this.userJobDelete.execute({ externalUserId, _jobId });
   }
 
   @Delete(':jobId')
   @ApiOperation({ summary: 'Delete User-Job and Update the status of UserJob to TERMINATED' })
-  async deleteJobRoute(@Param('jobId') _jobId: string) {
+  async deleteJobRoute(@Param('jobId', ValidateMongoId) _jobId: string) {
     return await this.userJobTerminate.execute(_jobId);
   }
 }

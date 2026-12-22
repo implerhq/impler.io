@@ -8,8 +8,7 @@ export class DoMapping {
   constructor(private uploadRepository: UploadRepository) {}
 
   async execute(command: DoMappingCommand) {
-    const uploadInfo = await this.uploadRepository.findById(command._uploadId, 'customSchema');
-    const updatedTemplateSchema = this.buildMapping(JSON.parse(uploadInfo.customSchema), command.headings);
+    const updatedTemplateSchema = this.buildMapping(JSON.parse(command.customSchema), command.headings);
     await this.uploadRepository.update(
       { _id: command._uploadId },
       { status: UploadStatusEnum.MAPPING, customSchema: JSON.stringify(updatedTemplateSchema) }

@@ -13,14 +13,7 @@ import {
 import { PaymentAPIService, EmailService } from '@impler/services';
 import { QueueService } from '@shared/services/queue.service';
 import { AmplitudeService } from '@shared/services/amplitude.service';
-import {
-  DalService,
-  TemplateEntity,
-  TemplateRepository,
-  UploadEntity,
-  UploadRepository,
-  EnvironmentRepository,
-} from '@impler/dal';
+import { DalService, TemplateRepository, UploadEntity, UploadRepository, EnvironmentRepository } from '@impler/dal';
 import { MaxRecordsExceededException } from '@shared/exceptions/max-records.exception';
 
 @Injectable()
@@ -36,19 +29,25 @@ export class StartProcess {
     private emailService: EmailService
   ) {}
 
-  async execute(_uploadId: string, maxRecords?: number) {
-    let uploadInfo = await this.uploadRepository.getUploadWithTemplate(_uploadId, ['destination']);
+  // uploadInfo is the upload the controller already read, so uploads is not read again here
+  async execute({
+    _uploadId,
+    uploadInfo,
+    maxRecords,
+  }: {
+    _uploadId: string;
+    uploadInfo: UploadEntity;
+    maxRecords?: number;
+  }) {
     let importedData;
-    const destination = (uploadInfo._templateId as unknown as TemplateEntity)?.destination;
-    const userEmail = await this.uploadRepository.getUserEmailFromUploadId(_uploadId);
+    const template = await this.templateRepository.findById(uploadInfo._templateId, 'destination _projectId');
+    const destination = template?.destination;
+    const userEmail = await this.uploadRepository.getUserEmailFromProjectId(template?._projectId);
     const dataProcessingAllowed = await this.paymentAPIService.checkEvent({
       email: userEmail,
     });
 
-    if (
-      dataProcessingAllowed &&
-      (uploadInfo._templateId as unknown as TemplateEntity).destination === DestinationsEnum.FRONTEND
-    ) {
+    if (dataProcessingAllowed && destination === DestinationsEnum.FRONTEND) {
       importedData = await this.getImportedData({
         uploadId: _uploadId,
         customSchema: uploadInfo.customSchema,
@@ -56,13 +55,10 @@ export class StartProcess {
       });
     }
 
-    await this.updateTemplateStatistics({ uploadInfo, userEmail, maxRecords });
+    await this.updateTemplateStatistics({ uploadInfo, userEmail, maxRecords, projectId: template?._projectId });
 
     // if destination is frontend or not defined then complete the upload process
-    if (
-      !destination ||
-      (uploadInfo._templateId as unknown as TemplateEntity).destination === DestinationsEnum.FRONTEND
-    ) {
+    if (!destination || destination === DestinationsEnum.FRONTEND) {
       uploadInfo = await this.uploadRepository.findOneAndUpdate(
         { _id: _uploadId },
         { status: UploadStatusEnum.COMPLETED }
@@ -85,6 +81,7 @@ export class StartProcess {
       uploadId: _uploadId,
       destination: destination,
       uploadedFileId: uploadInfo._uploadedFileId,
+      projectId: template?._projectId,
     });
 
     return { uploadInfo, importedData };
@@ -132,10 +129,12 @@ export class StartProcess {
   private async updateTemplateStatistics({
     uploadInfo,
     userEmail,
+    projectId,
     maxRecords,
   }: {
     uploadInfo: UploadEntity;
     userEmail: string;
+    projectId: string;
     maxRecords?: number;
   }) {
     // If it's a file based import do-review will handle the further process
@@ -180,8 +179,6 @@ export class StartProcess {
           userEmail
         );
       } catch (error) {
-        const template = await this.templateRepository.findById(uploadInfo._templateId);
-        const projectId = template._projectId;
         const environment = await this.environmentRepository.getProjectTeamMembers(projectId);
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore

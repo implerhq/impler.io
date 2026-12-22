@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Flex, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { notify } from '@libs/notify';
 import { track } from '@libs/amplitude';
 import { useAppState } from 'store/app.context';
@@ -57,6 +57,7 @@ export function useProject() {
         queryClient.invalidateQueries([API_KEYS.LIST_TEAM_MEMBERS]);
         modals.close(MODAL_KEYS.MANAGE_PROJECT_MODAL);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 
@@ -77,6 +78,7 @@ export function useProject() {
         message: `Project ${project.name} created successfully`,
       });
     },
+    onError: (error: IErrorObject) => notifyApiError(error),
   });
 
   const { mutate: deleteProject } = useMutation<void, IErrorObject, string>(
@@ -107,6 +109,7 @@ export function useProject() {
         modals.close(MODAL_KEYS.CONFIRM_PROJECT_DELETE);
         refetchMeData();
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 

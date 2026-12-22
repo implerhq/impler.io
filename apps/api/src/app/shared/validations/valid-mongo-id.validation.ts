@@ -1,5 +1,7 @@
 import { CommonRepository } from '@impler/dal';
-import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
+import { ArgumentMetadata, BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
+
+import { APIMessages } from '../constants';
 
 @Injectable()
 export class ValidateMongoId implements PipeTransform<string> {
@@ -8,10 +10,11 @@ export class ValidateMongoId implements PipeTransform<string> {
     this.commonRepository = new CommonRepository();
   }
 
-  transform(value: string): string {
+  transform(value: string, metadata?: ArgumentMetadata): string {
     if (value && this.commonRepository.validMongoId(value)) {
       return value;
     }
-    throw new BadRequestException();
+    // Same 400 as before, now saying which parameter was wrong, e.g. "uploadId is not a valid id"
+    throw new BadRequestException(`${metadata?.data || 'id'} ${APIMessages.INVALID_ID}`);
   }
 }

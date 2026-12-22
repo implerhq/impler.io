@@ -18,7 +18,10 @@ export class LoginUser {
   ) {}
 
   async execute(command: LoginUserCommand) {
-    const user = await this.userRepository.findByEmail(command.email);
+    const user = await this.userRepository.findByEmail(
+      command.email,
+      '_id email password firstName lastName profilePicture isEmailVerified'
+    );
 
     if (!user) {
       throw new UnauthorizedException('Incorrect email or password provided.');
@@ -48,13 +51,7 @@ export class LoginUser {
         senderName: process.env.EMAIL_FROM_NAME,
       });
 
-      this.userRepository.update(
-        { _id: user._id },
-        {
-          ...user,
-          verificationCode,
-        }
-      );
+      await this.userRepository.update({ _id: user._id }, { $set: { verificationCode } });
     }
 
     const apiKey = await this.environmentRepository.getApiKeyForUserId(user._id);

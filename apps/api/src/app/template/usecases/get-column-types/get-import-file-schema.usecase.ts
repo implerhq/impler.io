@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 
 @Injectable()
 export class GetImportFileSchema {
-  async exec({ file }: { templateId?: string; file?: Express.Multer.File }): Promise<ITemplateSchema[]> {
+  async exec({ file }: { file?: Express.Multer.File }): Promise<ITemplateSchema[]> {
     if (file.size > MAX_FILE_SIZE) {
       throw new BadRequestException(APIMessages.ONBOARD_TEMPLATE_FILE_SIZE_EXCEED);
     }

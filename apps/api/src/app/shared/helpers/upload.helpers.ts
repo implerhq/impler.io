@@ -17,6 +17,8 @@ export function validateUploadStatus(currentStatus: UploadStatusEnum, expectedSt
       throw new BadRequestException(APIMessages.IN_PROGRESS);
     } else if (currentStatus === UploadStatusEnum.COMPLETED) {
       throw new BadRequestException(APIMessages.COMPLETED);
+    } else if (currentStatus === UploadStatusEnum.TERMINATED) {
+      throw new BadRequestException(APIMessages.UPLOAD_TERMINATED);
     }
   }
 }

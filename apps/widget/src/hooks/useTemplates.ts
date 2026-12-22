@@ -43,7 +43,9 @@ export function useTemplates() {
         const parsed = JSON.parse(schema);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (error) {}
+    } catch (error) {
+      console.error('Unable to parse the schema', error);
+    }
 
     return undefined;
   }, [schema]);

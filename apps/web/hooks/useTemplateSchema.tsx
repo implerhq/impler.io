@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError, PROJECT_NOT_READY_ERROR } from '@libs/api';
 import { API_KEYS, ROUTES } from '@config';
 import { IColumn, IErrorObject, ITemplate, ITemplateSchema } from '@impler/shared';
 import { UseFormSetError } from 'react-hook-form';
@@ -56,20 +56,26 @@ export function useTemplateSchema({ setError }: UseTemplateSchemaProps) {
     { name: string; columns: IColumn[] | ITemplateSchema[] | IColumn | undefined; _projectId: string }
   >(
     [API_KEYS.TEMPLATE_SAMPLE_CREATE],
-    (payload) =>
-      commonApi(API_KEYS.TEMPLATE_SAMPLE_CREATE as any, {
+    (payload) => {
+      // never send an undefined project id
+      const projectId = payload._projectId || profileInfo?._projectId;
+      if (!projectId) return Promise.reject(PROJECT_NOT_READY_ERROR);
+
+      return commonApi(API_KEYS.TEMPLATE_SAMPLE_CREATE as any, {
         body: {
           name: payload.name,
           columns: payload.columns,
-          _projectId: profileInfo?._projectId,
+          _projectId: projectId,
         },
-      }),
+      });
+    },
     {
       onSuccess: (templateData) => {
         if (templateData && templateData._id && profileInfo) {
           push(`${ROUTES.IMPORTS}/${templateData._id}`);
         }
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 

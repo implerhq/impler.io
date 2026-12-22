@@ -87,4 +87,7 @@ interface IUserJobDocument extends UserJobEntity, Document {
   _id: never;
 }
 
+// User jobs are listed by the customer's external user id within the caller's templates
+userJobSchema.index({ externalUserId: 1, _templateId: 1 });
+
 export const UserJob = (models.UserJob as Model<IUserJobDocument>) || model<IUserJobDocument>('UserJob', userJobSchema);

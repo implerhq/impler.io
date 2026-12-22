@@ -8,7 +8,8 @@ import * as cookieParser from 'cookie-parser';
 import { SentryFilter } from './app/shared/filters/exception.filter';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { INestApplication, ValidationPipe, Logger } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
+import { AppValidationPipe } from './app/shared/framework/app-validation.pipe';
 
 import { AppModule } from './app.module';
 import { ACCESS_KEY_NAME } from '@impler/shared';
@@ -37,7 +38,7 @@ export async function bootstrap(expressApp?): Promise<INestApplication> {
   app.enableCors(corsOptionsDelegate);
   app.setGlobalPrefix('v1');
   app.useGlobalPipes(
-    new ValidationPipe({
+    new AppValidationPipe({
       transform: true,
       /*
        * Strip unknown properties so they never reach business logic, but do

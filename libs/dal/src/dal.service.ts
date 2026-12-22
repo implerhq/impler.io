@@ -66,6 +66,7 @@ export class DalService {
 
     return model
       .find(conditions, 'index isValid errors warnings record updated')
+      .sort({ index: 1 })
       .skip(Math.max(0, (page - 1) * limit)) // when page is 0, it was skiping 0*n records
       .limit(limit)
       .exec();
@@ -189,14 +190,5 @@ export class DalService {
     };
 
     return jsonStream;
-  }
-
-  getFieldData(_uploadId: string, fields: string[]) {
-    const model = this.getRecordCollection(_uploadId);
-    if (!model) return;
-
-    const projection = fields.reduce((acc, field) => ({ ...acc, [`record.${field}`]: 1 }), { _id: 0 });
-
-    return model.find({ $or: [{ updated: { $exists: false } }, { updated: { $eq: {} } }] }, projection).lean();
   }
 }

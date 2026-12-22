@@ -19,6 +19,7 @@ const jobMappingSchema = new Schema(
     _jobId: {
       type: Schema.Types.ObjectId,
       ref: 'UserJob',
+      index: true,
     },
   },
   { ...schemaOptions }

@@ -13,19 +13,21 @@ export class RegenerateAPIKey {
   ) {}
 
   async execute(userInfo: IJwtPayload) {
-    const accessToken = await this.generateUniqueApiKey.execute();
-    await this.environmentRepository.update(
-      {
-        _projectId: userInfo._projectId,
-        'apiKeys._userId': userInfo._id,
-      },
-      {
-        // The project-level key is what API-key auth checks; the old key stops working at once.
-        $set: {
-          key: accessToken,
-        },
-      }
-    );
+    const { apiKey: accessToken } = await this.generateUniqueApiKey.execute({
+      writeWithKey: (key) =>
+        this.environmentRepository.update(
+          {
+            _projectId: userInfo._projectId,
+            'apiKeys._userId': userInfo._id,
+          },
+          {
+            // The project-level key is what API-key auth checks; the old key stops working at once.
+            $set: {
+              key,
+            },
+          }
+        ),
+    });
     const token = this.authService.getSignedToken(
       {
         _id: userInfo._id,

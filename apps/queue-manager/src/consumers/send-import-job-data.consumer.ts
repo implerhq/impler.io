@@ -9,7 +9,6 @@ import {
   WebhookLogEntity,
   UserJobEntity,
   UserJobRepository,
-  WebhookLogRepository,
 } from '@impler/dal';
 import { PaymentAPIService, StorageService } from '@impler/services';
 import {
@@ -37,7 +36,6 @@ export class SendImportJobDataConsumer extends BaseConsumer {
   public templateRepository: TemplateRepository = new TemplateRepository();
   public importJobHistoryRepository: ImportJobHistoryRepository = new ImportJobHistoryRepository();
   public webhookDestinationRepository: WebhookDestinationRepository = new WebhookDestinationRepository();
-  public webhookLogRepository: WebhookLogRepository = new WebhookLogRepository();
   public paymentApiService: PaymentAPIService = getPaymentApiServiceClass();
   public storageService: StorageService = getStorageServiceClass();
 
