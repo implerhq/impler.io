@@ -18,9 +18,15 @@ interface UseBatchedUpdateRecordProps {
   delay?: number;
   batchSize?: number;
   onUpdate?: () => void;
+  onError?: () => void;
 }
 
-export function useBatchedUpdateRecord({ batchSize = 125, delay = 100, onUpdate }: UseBatchedUpdateRecordProps) {
+export function useBatchedUpdateRecord({
+  batchSize = 125,
+  delay = 100,
+  onUpdate,
+  onError,
+}: UseBatchedUpdateRecordProps) {
   const { api } = useAPIState();
   const { uploadInfo } = useAppState();
   const updateQueueRef = useRef<UpdateQueue>({});
@@ -47,6 +53,7 @@ export function useBatchedUpdateRecord({ batchSize = 125, delay = 100, onUpdate 
           title: error?.error || ERROR_MESSAGES.TITLE,
           message: ERROR_MESSAGES.SAVE_FAILED,
         });
+        onError?.();
         if (Object.keys(updateQueueRef.current).length > 0) scheduleUpdate();
       },
     }

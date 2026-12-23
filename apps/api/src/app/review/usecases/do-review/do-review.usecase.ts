@@ -31,8 +31,7 @@ interface ISaveResults {
 
 @Injectable()
 export class DoReview extends BaseReview {
-  private _modal: Model<any>;
-
+  // the records model is resolved per call from uploadId: this usecase is a singleton shared by parallel requests
   constructor(
     private templateRepository: TemplateRepository,
     private environmentRepository: EnvironmentRepository,
@@ -50,7 +49,6 @@ export class DoReview extends BaseReview {
   // uploadInfo is the upload the controller already read, so uploads is not read again here
   async execute({ _uploadId, uploadInfo }: { _uploadId: string; uploadInfo: UploadEntity }) {
     console.log('Called The Do Review.execute');
-    this._modal = this.dalService.getRecordCollection(_uploadId);
     if (!uploadInfo) {
       throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
     }
@@ -120,7 +118,7 @@ export class DoReview extends BaseReview {
 
     const csvFileStream = await this.storageService.getFileStream(uploadedFileInfo.path);
     const { dataStream } = this.getStreams({
-      recordsModal: this._modal,
+      recordsModal: this.dalService.getRecordCollection(_uploadId),
     });
     const errorEmailContents: {
       subject: string;

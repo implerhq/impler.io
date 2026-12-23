@@ -62,12 +62,15 @@ export function DataGrid({ onNextClick, onPrevClick, texts }: IPhase12Props) {
 
   // Use a ref to track pending updates to avoid duplicate calls
   const pendingUpdatesRef = useRef<Set<string>>(new Set());
+  // set when a paste queued at least one save; the loader then ends when the saves finish
+  const pasteQueuedSaveRef = useRef<boolean>(false);
 
   const { updateRecord: batchUpdateRecord } = useBatchedUpdateRecord({
     onUpdate: () => {
       reReviewData();
       setIsPasteLoading(false);
     },
+    onError: () => setIsPasteLoading(false),
   });
 
   const tableWrapperRef = useRef<HTMLDivElement>() as React.MutableRefObject<HTMLDivElement>;
@@ -134,6 +137,7 @@ export function DataGrid({ onNextClick, onPrevClick, texts }: IPhase12Props) {
       };
 
       // Use batch update for better performance and consistency
+      pasteQueuedSaveRef.current = true;
       batchUpdateRecord(recordUpdate);
 
       // Clean up pending update after a delay
@@ -202,7 +206,14 @@ export function DataGrid({ onNextClick, onPrevClick, texts }: IPhase12Props) {
           allChecked={allChecked}
           hideCheckBox={hideCheckBox}
           columnDescriptions={columnDescriptions}
-          beforePaste={() => setIsPasteLoading(true)}
+          beforePaste={() => {
+            pasteQueuedSaveRef.current = false;
+            setIsPasteLoading(true);
+          }}
+          // a paste that changes no cell (an empty cell, the same values) sends no save, so nothing else ends the loader
+          afterPaste={() => {
+            if (!pasteQueuedSaveRef.current) setIsPasteLoading(false);
+          }}
           onValueChange={handleValueChange}
           // Add row selection handlers from Phase3
           onRowCheck={(rowIndex, recordIndex, checked) => {

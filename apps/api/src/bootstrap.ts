@@ -22,6 +22,8 @@ const extendedBodySizeRoutes = [
   '/v1/upload/:templateId',
   '/v1/common/valid',
   '/v1/template/:templateId/columns',
+  // the review grid saves up to 125 edited rows per request; wide templates pass the default 100kb body limit
+  '/v1/review/:uploadId/records',
 ];
 
 export async function bootstrap(expressApp?): Promise<INestApplication> {

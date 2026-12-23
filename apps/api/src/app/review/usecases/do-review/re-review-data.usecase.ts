@@ -43,8 +43,7 @@ interface IBatchItem {
 
 @Injectable()
 export class DoReReview extends BaseReview {
-  private _modal: Model<any>;
-
+  // the records model is resolved per call from uploadId: this usecase is a singleton shared by parallel requests
   constructor(
     private dalService: DalService,
     private emailService: EmailService,
@@ -57,8 +56,6 @@ export class DoReReview extends BaseReview {
 
   // uploadInfo is the upload the controller already read, so uploads is not read again here
   async execute({ _uploadId, uploadInfo }: { _uploadId: string; uploadInfo: UploadEntity }) {
-    this._modal = this.dalService.getRecordCollection(_uploadId);
-
     if (!uploadInfo) {
       throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
     }
@@ -175,11 +172,12 @@ export class DoReReview extends BaseReview {
     );
   }
   // Records are read once. Without unique fields only the updated ones are streamed, as before.
-  private async getRecordsToReview(uniqueKeys: string[]): Promise<AsyncIterable<any> | any[]> {
+  private async getRecordsToReview(uploadId: string, uniqueKeys: string[]): Promise<AsyncIterable<any> | any[]> {
+    const recordsModal = this.dalService.getRecordCollection(uploadId);
     if (!uniqueKeys.length)
-      return this._modal.find({ updated: { $ne: {}, $exists: true } }, 'index isValid record updated').cursor();
+      return recordsModal.find({ updated: { $ne: {}, $exists: true } }, 'index isValid record updated').cursor();
 
-    const records = await this._modal.find({}, 'index isValid record updated').lean();
+    const records = await recordsModal.find({}, 'index isValid record updated').lean();
     this.markUniqueRows({ records, uniqueKeys });
 
     return records.filter((record) => Object.keys(record?.updated || {}).length);
@@ -232,7 +230,7 @@ export class DoReReview extends BaseReview {
       invalidRecords: result.invalidRecords || 0,
     };
 
-    for await (const record of await this.getRecordsToReview(uniqueKeys)) {
+    for await (const record of await this.getRecordsToReview(uploadId, uniqueKeys)) {
       const checkRecord: Record<string, unknown> = this.formatRecord({ record, multiSelectColumnHeadings });
       const validationResult = this.validateRecord({
         validator,
@@ -255,7 +253,7 @@ export class DoReReview extends BaseReview {
       bulkOp.push({ updateOne: { filter: { index: record.index }, update: { $set: validationResult } } });
     }
     if (response.totalRecords > 0) {
-      await this._modal.bulkWrite(bulkOp, {
+      await this.dalService.getRecordCollection(uploadId).bulkWrite(bulkOp, {
         ordered: false,
       });
     }
@@ -263,7 +261,7 @@ export class DoReReview extends BaseReview {
     return response;
   }
 
-  getStreams() {
+  getStreams({ recordsModal }: { recordsModal: Model<any> }) {
     const bulkOp = [];
     const dataStream = new Writable({
       objectMode: true,
@@ -286,7 +284,7 @@ export class DoReReview extends BaseReview {
       },
       final: async (callback) => {
         try {
-          await this._modal.bulkWrite(bulkOp, {
+          await recordsModal.bulkWrite(bulkOp, {
             ordered: false,
           });
         } catch (error) {
@@ -328,7 +326,7 @@ export class DoReReview extends BaseReview {
     validationErrorMessages: ValidationErrorMessages;
     multiSelectColumnHeadings: Record<string, string>;
   }) {
-    const { dataStream } = this.getStreams();
+    const { dataStream } = this.getStreams({ recordsModal: this.dalService.getRecordCollection(uploadId) });
     const { batches } = await this.prepareBatches({
       extra,
       result,
@@ -420,7 +418,7 @@ export class DoReReview extends BaseReview {
     const batches: IBatchItem[] = [];
     const batchRecords: IDataItem[] = [];
 
-    for await (const record of await this.getRecordsToReview(uniqueKeys)) {
+    for await (const record of await this.getRecordsToReview(uploadId, uniqueKeys)) {
       if (record.isValid) result.validRecords--;
       else result.invalidRecords--;
       const checkRecord: Record<string, unknown> = this.formatRecord({ record, multiSelectColumnHeadings });

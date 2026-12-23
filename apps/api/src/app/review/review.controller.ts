@@ -5,6 +5,7 @@ import { APIMessages } from '@shared/constants';
 import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { validateUploadStatus } from '@shared/helpers/upload.helpers';
 import { Defaults, ACCESS_KEY_NAME, UploadStatusEnum, ReviewDataTypesEnum } from '@impler/shared';
+import { UploadRepository } from '@impler/dal';
 
 import {
   Replace,
@@ -37,7 +38,8 @@ export class ReviewController {
     private startProcess: StartProcess,
     private updateRecord: UpdateRecord,
     private updateRecords: UpdateRecords,
-    private getFileInvalidData: GetUploadData
+    private getFileInvalidData: GetUploadData,
+    private uploadRepository: UploadRepository
   ) {}
 
   @Get(':uploadId')
@@ -123,19 +125,35 @@ export class ReviewController {
     summary: 'Confirm review data for uploaded file',
   })
   async doConfirmReview(@Param('uploadId', ValidateMongoId) _uploadId: string, @Body() body: { maxRecords?: number }) {
-    const uploadInformation = await this.getUpload.execute({
-      uploadId: _uploadId,
-      select:
-        'status _templateId _uploadedFileId originalFileName customSchema customRecordFormat totalRecords validRecords invalidRecords',
-    });
+    // Claim the upload in one write, so a second Confirm sent at the same moment cannot send the data again
+    const uploadInformation = await this.uploadRepository.findOneAndUpdate(
+      { _id: _uploadId, status: UploadStatusEnum.REVIEWING },
+      { status: UploadStatusEnum.CONFIRMED },
+      {
+        new: false,
+        projection:
+          'status _templateId _uploadedFileId originalFileName customSchema customRecordFormat totalRecords validRecords invalidRecords',
+      }
+    );
 
-    // throw error if upload information not found
-    validateNotFound(uploadInformation, 'upload');
+    if (!uploadInformation) {
+      // only on a failed claim: read the status to return the same message as before
+      const current = await this.getUpload.execute({ uploadId: _uploadId, select: 'status' });
+      validateNotFound(current, 'upload');
+      validateUploadStatus(current.status as UploadStatusEnum, [UploadStatusEnum.REVIEWING]);
+      throw new BadRequestException(APIMessages.IN_PROGRESS);
+    }
 
-    // upload files with status reviewing can only be confirmed
-    validateUploadStatus(uploadInformation.status as UploadStatusEnum, [UploadStatusEnum.REVIEWING]);
-
-    return this.startProcess.execute({ _uploadId, uploadInfo: uploadInformation, maxRecords: body.maxRecords });
+    try {
+      return await this.startProcess.execute({ _uploadId, uploadInfo: uploadInformation, maxRecords: body.maxRecords });
+    } catch (error) {
+      // the import did not start (for example max records): give the upload back to review, as before
+      await this.uploadRepository.update(
+        { _id: _uploadId, status: UploadStatusEnum.CONFIRMED },
+        { status: UploadStatusEnum.REVIEWING }
+      );
+      throw error;
+    }
   }
 
   @Put(':uploadId/record')
