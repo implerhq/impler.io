@@ -68,6 +68,11 @@ export function getAssetMimeType(name: string): string {
   throw new Error('Unsupported file type');
 }
 
+// #724: self-hosted servers can block new accounts (email and GitHub sign-up); existing users still log in
+export function isUserRegistrationDisabled(): boolean {
+  return String(process.env.DISABLE_USER_REGISTRATION).toLowerCase() === 'true';
+}
+
 export function generateVerificationCode(): string {
   let otp = '';
 

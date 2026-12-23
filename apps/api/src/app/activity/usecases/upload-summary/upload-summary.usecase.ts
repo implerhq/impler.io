@@ -8,8 +8,7 @@ export class UploadSummary {
   constructor(private uploadRepository: UploadRepository) {}
 
   async execute(_projectid: string) {
-    const stats = await this.uploadRepository.getStats(_projectid);
-    const feed = await this.uploadRepository.getStatsFeed(_projectid, this.feedDays);
+    const { stats, feed } = await this.uploadRepository.getStatsWithFeed(_projectid, this.feedDays);
 
     return {
       ...stats,

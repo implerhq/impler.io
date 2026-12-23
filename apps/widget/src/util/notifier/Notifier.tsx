@@ -25,3 +25,21 @@ export function showError(notificationData: NotificationContent) {
   });
   if (ENV === ENVTypesEnum.PROD && SENTRY_DSN) captureMessage(notificationData.message);
 }
+export function showSuccess(notificationData: NotificationContent) {
+  showNotification({
+    color: '#FFFFFF',
+    autoClose: autoCloseDuration,
+    title: notificationData.title,
+    message: notificationData.message,
+    styles: () => ({
+      root: {
+        '&::before': {
+          backgroundColor: colors.success,
+        },
+      },
+      title: {
+        fontWeight: 'bold',
+      },
+    }),
+  });
+}

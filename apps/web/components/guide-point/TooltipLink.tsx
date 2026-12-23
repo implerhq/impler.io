@@ -15,7 +15,7 @@ interface TooltipLinkProps {
 export function TooltipLink({ label = 'Know More', link, iconSize = 'sm' }: TooltipLinkProps) {
   return (
     <Tooltip label={label} withArrow>
-      <Link href={link} target="_blank" rel="referrer">
+      <Link href={link} target="_blank" rel="noopener noreferrer">
         <GuidePointIcon size={iconSize} color={colors.BGPrimaryLight} />
       </Link>
     </Tooltip>

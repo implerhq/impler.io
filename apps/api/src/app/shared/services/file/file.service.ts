@@ -91,6 +91,17 @@ export class ExcelFileService {
         multiSelectHeadings[heading.key] = heading.delimiter || ColumnDelimiterEnum.COMMA;
       } else worksheet.cell(columnHeadingCellName).value(heading.key);
       worksheet.column(columnName).style('numberFormat', '@');
+      // #786: the column description shows as an input message when the header cell is selected (Excel + LibreOffice)
+      if (heading.description?.trim()) {
+        worksheet.cell(columnHeadingCellName).dataValidation({
+          type: 'custom',
+          formula1: 'TRUE',
+          allowBlank: true,
+          showInputMessage: true,
+          promptTitle: heading.key.slice(0, CONSTANTS.EXCEL_PROMPT_TITLE_MAX_LENGTH),
+          prompt: heading.description.trim().slice(0, CONSTANTS.EXCEL_PROMPT_MAX_LENGTH),
+        });
+      }
     });
 
     const frozenColumns = headings.filter((heading) => heading.isFrozen).length;

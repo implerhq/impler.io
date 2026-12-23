@@ -1,5 +1,6 @@
 import axios from 'axios';
 import * as sax from 'sax';
+import { isUrlSafeForServerRequest } from '@impler/shared';
 
 enum StageEnum {
   FETCHING = 'fetching',
@@ -134,9 +135,10 @@ export class RSSXMLService {
     // Check abort signal during recursive operations
     this.checkAbortSignal();
 
-    // Check if current path matches any of our target paths
+    // Arrays are not matched here: their items are visited below with the same path, so matching both doubled every value.
+    const isArrayNode = Array.isArray(current);
     pathMappings.forEach((mapping) => {
-      if (this.isPathMatches(currentPath, mapping.pathArray)) {
+      if (!isArrayNode && this.isPathMatches(currentPath, mapping.pathArray)) {
         const value = this.extractValue(current);
         if (value !== undefined && value !== null && value !== '') {
           if (Array.isArray(value)) {
@@ -345,10 +347,18 @@ export class RSSXMLService {
   async parseXML(): Promise<IParsedElement | null> {
     try {
       return new Promise(async (resolve, reject) => {
-        // Check abort signal before starting
-        this.checkAbortSignal();
+        let response;
+        // A throw inside an async executor never reaches this promise, so reject explicitly.
+        try {
+          // Check abort signal before starting
+          this.checkAbortSignal();
 
-        const response = await this.fetchStream(this.xmlUrl);
+          response = await this.fetchStream(this.xmlUrl);
+        } catch (error) {
+          reject(error);
+
+          return;
+        }
         this.responseStream = response;
 
         const parser = sax.createStream(true, {
@@ -554,6 +564,10 @@ export class RSSXMLService {
     // Check if already aborted before starting
     this.checkAbortSignal();
 
+    if (!isUrlSafeForServerRequest(url)) {
+      throw new Error('URL points to a restricted address');
+    }
+
     try {
       // Create a new AbortController for the axios request if we don't have one
       const controller = new AbortController();
@@ -569,6 +583,11 @@ export class RSSXMLService {
         responseType: 'stream',
         timeout: 30000,
         signal: controller.signal, // Use the controller's signal
+        beforeRedirect: (redirectOptions: { href?: string }) => {
+          if (!isUrlSafeForServerRequest(redirectOptions?.href)) {
+            throw new Error('URL points to a restricted address');
+          }
+        },
         headers: {
           'User-Agent': 'Mozilla/5.0 (Node.js XML Parser)',
           Accept: 'application/rss+xml, application/xml, text/xml, */*',

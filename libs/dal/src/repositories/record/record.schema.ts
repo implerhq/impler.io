@@ -12,4 +12,7 @@ const RecordSchema = new Schema({
   updated: Schema.Types.Mixed,
 });
 
+// Review tabs page valid/invalid records in index order
+RecordSchema.index({ isValid: 1, index: 1 });
+
 export { RecordSchema };

@@ -7,9 +7,10 @@ export class UserJobDelete {
   constructor(private readonly userJobRepository: UserJobRepository) {}
 
   async execute({ externalUserId, _jobId }: { externalUserId: string; _jobId: string }): Promise<UserJobEntity> {
-    const userJobToDelete = await this.userJobRepository.findOne({ _id: _jobId, externalUserId });
+    // Deletes and returns the job in one call; null means no job with this id for this external user
+    const deletedUserJob = await this.userJobRepository.delete({ _id: _jobId, externalUserId });
 
-    if (!userJobToDelete) {
+    if (!deletedUserJob) {
       throw new DocumentNotFoundException(
         'Userjob',
         _jobId,
@@ -17,10 +18,6 @@ export class UserJobDelete {
       );
     }
 
-    try {
-      await this.userJobRepository.delete({ _id: _jobId });
-    } catch (error) {}
-
-    return userJobToDelete;
+    return deletedUserJob;
   }
 }

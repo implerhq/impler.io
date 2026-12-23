@@ -33,6 +33,7 @@ import {
   AzureStorageService,
 } from '@impler/services';
 import { WebSocketService } from './services';
+import { QueueService } from './services/queue.service';
 
 const DAL_MODELS = [
   ProjectRepository,
@@ -86,6 +87,8 @@ const PROVIDERS = [
   },
   ...UTILITY_SERVICES,
   JwtService,
+  // One instance for the whole app, so the API opens one RabbitMQ connection.
+  QueueService,
 ];
 
 @Module({

@@ -61,8 +61,11 @@ export function CustomSelect({
       inputRef.current.innerText = '';
     }
   };
+  // RT-2: clearing must reach the form too, otherwise the old value is saved again
   const onClear = (index: number) => {
-    setContent(content.filter((_, i) => i !== index));
+    const remaining = content.filter((_, i) => i !== index);
+    setContent(remaining);
+    onChange?.(remaining.map((item) => item.value).join(''));
     inputRef.current?.focus();
   };
   const onChangeValue = (e: FormEvent<HTMLParagraphElement>) => {
@@ -73,6 +76,7 @@ export function CustomSelect({
       setPopoverOpened(!popoverOpened);
     } else {
       setContent([]);
+      onChange?.('');
     }
   };
 

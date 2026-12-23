@@ -56,7 +56,7 @@ export function DigitsValidation({
               min={1}
               placeholder={minPlaceholder}
               error={(errors?.validations?.[index] as any)?.min?.message}
-              value={field.value ? field.value : undefined}
+              value={typeof field.value === 'number' ? field.value : ''}
               onChange={(value) => field.onChange(value === '' ? undefined : value)}
             />
           )}
@@ -73,7 +73,7 @@ export function DigitsValidation({
               min={1}
               placeholder={maxPlaceholder}
               error={(errors?.validations?.[index] as any)?.max?.message}
-              value={field.value ? field.value : undefined}
+              value={typeof field.value === 'number' ? field.value : ''}
               onChange={(value) => field.onChange(value === '' ? undefined : value)}
             />
           )}

@@ -1,18 +1,6 @@
 import { Response } from 'express';
 import { ApiOperation, ApiTags, ApiOkResponse, ApiSecurity } from '@nestjs/swagger';
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-  Res,
-  UseGuards,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res, UnauthorizedException } from '@nestjs/common';
 
 import { ACCESS_KEY_NAME, Defaults, IJwtPayload, PaginationResult, UserRolesEnum } from '@impler/shared';
 import { UserSession } from '@shared/framework/user.decorator';
@@ -39,13 +27,13 @@ import {
 } from './usecases';
 import { AuthService } from 'app/auth/services/auth.service';
 import { CONSTANTS, COOKIE_CONFIG } from '@shared/constants';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess, ProjectAccess } from '@shared/framework/project-access.decorator';
 import { EnvironmentResponseDto } from 'app/environment/dtos/environment-response.dto';
 
 @Controller('/project')
 @ApiTags('Project')
 @ApiSecurity(ACCESS_KEY_NAME)
-@UseGuards(JwtAuthGuard)
+@ProjectAccess()
 export class ProjectController {
   constructor(
     private getImports: GetImports,
@@ -71,6 +59,7 @@ export class ProjectController {
     return this.getProjectsUsecase.execute(user._id);
   }
 
+  @NoFinanceAccess()
   @Get(':projectId/templates')
   @ApiOperation({
     summary: 'Get all templates for project',
@@ -82,6 +71,7 @@ export class ProjectController {
     return this.getTemplates.execute(projectId);
   }
 
+  @NoFinanceAccess()
   @Get(':projectId/imports')
   @ApiOperation({
     summary: 'Get all imports for project',

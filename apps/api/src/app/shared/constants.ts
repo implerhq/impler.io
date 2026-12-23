@@ -9,6 +9,8 @@ export const APIMessages = {
   INVALID_TEMPLATE_ID_CODE_SUFFIX: 'is not valid TemplateId or CODE.',
   FILE_MAPPING_REMAINING: 'File mapping is not yet done, please finalize mapping before.',
   UPLOAD_NOT_FOUND: 'Upload information not found with specified uploadId.',
+  UPLOAD_TERMINATED: 'This import was cancelled. Please upload the file again to continue.',
+  INVALID_ID: 'is not a valid id',
   TEMPLATE_NOT_FOUND: 'Template not found with specified templateId.',
   FILE_NOT_FOUND_IN_STORAGE:
     "File not found, make sure you're using the same storage provider, that you were using before.",
@@ -26,7 +28,9 @@ export const APIMessages = {
   INCORRECT_LOGIN_CREDENTIALS: 'Incorrect email or password provided',
   OPERATION_NOT_ALLOWED: `You're not allowed to perform this action.`,
   EMAIL_ALREADY_EXISTS: 'Email already exists',
+  USER_REGISTRATION_DISABLED: 'New sign-ups are disabled on this server. Please contact your administrator.',
   INCORRECT_KEYS_FOUND: 'Invalid keys found! Please check and correct them from web',
+  INVALID_SCHEMA_INPUT: 'Invalid schema input. An array of schema object columns is expected.',
   INVALID_AUTH_TOKEN: 'Invalid authentication token',
   INVALID_RSS_URL: 'The Specified URL doesn`t contain any RSS XML Feed, Please enter a Valid RSS XML URL',
   COLUMN_KEY_TAKEN: 'Column with the same key already exists. Please provide a unique key from "Validations".',
@@ -53,6 +57,20 @@ export const CONSTANTS = {
   AUTH_COOKIE_NAME: 'authentication',
   // eslint-disable-next-line no-magic-numbers
   maxAge: 1000 * 60 * 60 * 4, // 4 hours (reduced from 24h for security)
+  // jsonwebtoken reads a number as seconds, so the token lifetime is given in units; keep it equal to maxAge.
+  jwtExpiresIn: '4h',
+  MAX_PAGE_LIMIT: 1000,
+  MAX_PENDING_INVITATIONS: 4,
+  // Due retry rows are pushed this far ahead once published, so a slow queue is not given the same rows again
+  FAILED_WEBHOOK_RETRY_CLAIM_MINUTES: 5,
+  // Excel limits for a data validation input message (sample file column descriptions)
+  EXCEL_PROMPT_TITLE_MAX_LENGTH: 32,
+  EXCEL_PROMPT_MAX_LENGTH: 255,
+  // class-validator's text for a missing field, shown to users as "<field> is required" instead
+  VALIDATION_MISSING_TEXT: 'should not be null or undefined',
+  VALIDATION_REQUIRED_TEXT: 'is required',
+  API_KEY_GENERATION_MAX_RETRIES: 10,
+  MONGO_DUPLICATE_KEY_ERROR_CODE: 11000,
   DEFAULT_USER_AVATAR: 'https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y',
   CHUNK_VARIABLES: ['page', 'chunkSize', 'template', 'uploadId', 'fileName', 'extra'],
   CHUNK_FORMAT: `{
@@ -74,6 +92,9 @@ export const CONSTANTS = {
   "extra": "{{extra}}"
 }`,
   BUBBLEIO_PROPS: {},
+  // column fields read by SaveSampleFile, UpdateImageColumns and the record variables
+  SAMPLE_FILE_COLUMN_FIELDS:
+    'key type selectValues isFrozen delimiter isRequired dateFormats allowMultiSelect description',
 };
 
 export const COOKIE_CONFIG: CookieOptions = {

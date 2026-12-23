@@ -11,10 +11,19 @@ import {
   BILLABLEMETRIC_CODE_ENUM,
   IMAGE_URL_CHECK_TIMEOUT_MS,
   IMAGE_URL_CHECK_CONCURRENCY,
+  Defaults,
+  isUrlSafeForServerRequest,
 } from '@impler/shared';
 
 import { SendImportJobDataConsumer } from './send-import-job-data.consumer';
-import { JobMappingRepository, ColumnRepository, UserJobEntity } from '@impler/dal';
+import {
+  JobMappingRepository,
+  JobMappingEntity,
+  ColumnEntity,
+  UserJobEntity,
+  ImportJobHistoryEntity,
+  WebhookLogEntity,
+} from '@impler/dal';
 
 const BYTES_PER_MB = 1024 * 1024;
 
@@ -29,119 +38,128 @@ interface IValidationResult {
 
 export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
   private jobMappingRepository: JobMappingRepository = new JobMappingRepository();
-  private columnRepo: ColumnRepository = new ColumnRepository();
-  private rssXmlService: RSSXMLService = new RSSXMLService();
   private paymentAPIService: PaymentAPIService = new PaymentAPIService();
 
   async message(message: { content: string }) {
     const data = JSON.parse(message.content) as { _jobId: string };
-    const validationResult = await this.getJobImportedData(data._jobId);
+    const jobId = data?._jobId;
+    const userJob = await this.userJobRepository.findById(
+      jobId,
+      'url _templateId filters extra authHeaderValue customRecordFormat customChunkFormat externalUserId'
+    );
+    if (!userJob) {
+      console.error(`Job not found for _jobId: ${jobId}`);
 
-    const userJobInfo = await this.userJobRepository.getUserJobWithTemplate(data._jobId);
-    const webhookDestination = await this.webhookDestinationRepository.findOne({
-      _templateId: userJobInfo._templateId,
-    });
-
-    if (webhookDestination?.callbackUrl) {
-      if (validationResult.validRecords > 0) {
-        await this.sendDataImportData(
-          data._jobId,
-          validationResult.validData,
-          1,
-          undefined,
-          false,
-          userJobInfo.endsOn,
-          validationResult
-        );
-      }
-
-      if (validationResult.invalidRecords > 0) {
-        await this.sendDataImportData(
-          data._jobId,
-          validationResult.invalidData,
-          1,
-          undefined,
-          true,
-          userJobInfo.endsOn,
-          validationResult
-        );
-      }
+      return;
     }
 
-    return;
+    const [jobMappings, columns, templateData, webhookDestination] = await Promise.all([
+      this.jobMappingRepository.find({ _jobId: jobId }, 'key path'),
+      this.columnRepository.find(
+        { _templateId: userJob?._templateId },
+        'key type isRequired regex selectValues validations allowMultiSelect delimiter defaultValue maxImageSize'
+      ),
+      this.templateRepository.findById(userJob?._templateId, 'name'),
+      this.webhookDestinationRepository.findOne(
+        { _templateId: userJob?._templateId },
+        'callbackUrl chunkSize authHeaderName'
+      ),
+    ]);
+
+    const validationResult = await this.getJobImportedData({ jobId, userJob, jobMappings, columns });
+    if (!validationResult) return;
+    if (!webhookDestination?.callbackUrl) return;
+
+    const hasRecords = validationResult?.validRecords > 0 || validationResult?.invalidRecords > 0;
+    if (!hasRecords) return;
+
+    const cachedData = this.buildCachedData({ userJob, columns, templateData, webhookDestination });
+    const pageResponses: Partial<WebhookLogEntity>[] = [];
+
+    if (validationResult?.validRecords > 0) {
+      const validPageResponses = await this.sendDataImportData({
+        jobId,
+        records: validationResult?.validData,
+        cachedData,
+        isInvalidRecords: false,
+      });
+      pageResponses.push(...validPageResponses);
+    }
+
+    if (validationResult?.invalidRecords > 0) {
+      const invalidPageResponses = await this.sendDataImportData({
+        jobId,
+        records: validationResult?.invalidData,
+        cachedData,
+        isInvalidRecords: true,
+      });
+      pageResponses.push(...invalidPageResponses);
+    }
+
+    // Data is already delivered here, so a failed history write must not stop the job from being finalized.
+    try {
+      // Same webhook-log objects makeResponseEntry stored one by one; the schema keeps only its own fields.
+      await this.importJobHistoryRepository.createMany(pageResponses as unknown as ImportJobHistoryEntity[]);
+    } catch (error) {
+      console.error(`[AutoImport] Failed to save import history for job ${jobId}:`, error?.message || error);
+    }
+    await this.finalizeAutoImportJob({ jobId, validationResult, userJob });
   }
 
-  async getJobImportedData(_jobId: string): Promise<IValidationResult & { importedData: Record<string, unknown>[] }> {
+  async getJobImportedData({
+    jobId,
+    userJob,
+    jobMappings,
+    columns,
+  }: {
+    jobId: string;
+    userJob: UserJobEntity;
+    jobMappings: JobMappingEntity[];
+    columns: ColumnEntity[];
+  }): Promise<IValidationResult | null> {
     try {
-      const userJob = await this.userJobRepository.findOne({ _id: _jobId });
-      if (!userJob) {
-        throw new Error(`Job not found for _jobId: ${_jobId}`);
-      }
-
-      const jobMappings = await this.jobMappingRepository.find({ _jobId });
       const mappings: { key: string; path: string }[] = jobMappings.map((jobMapping) => ({
-        key: jobMapping.key,
-        path: jobMapping.path,
+        key: jobMapping?.key,
+        path: jobMapping?.path,
       }));
 
-      const parsedXMLData = await this.rssXmlService.parseXMLAndExtractData({
-        xmlUrl: userJob.url,
+      // New instance per message: the service keeps the stream and abort state on `this`.
+      const rssXmlService = new RSSXMLService();
+      const parsedXMLData = await rssXmlService.parseXMLAndExtractData({
+        xmlUrl: userJob?.url,
       });
       if (!parsedXMLData) {
         throw new Error('Failed to parse XML data');
       }
 
-      const batchResult = await this.rssXmlService.getBatchXMLKeyValuesByPaths(parsedXMLData.xmlData, mappings);
-      const mappedData = await this.rssXmlService.mappingFunction(mappings, batchResult);
+      const batchResult = await rssXmlService.getBatchXMLKeyValuesByPaths(parsedXMLData?.xmlData, mappings);
+      const mappedData = await rssXmlService.mappingFunction(mappings, batchResult);
 
-      const validationResult = await this.validateData(_jobId, mappedData);
-
-      if (validationResult.filteredData.length > 0) {
-        this.sendDataImportData(
-          _jobId,
-          validationResult.filteredData,
-          1,
-          undefined,
-          validationResult.hasInvalidRecords
-        );
-      }
+      const validationResult = await this.validateData({ userJob, columns, mappedData });
 
       if (validationResult.hasInvalidRecords) {
-        await this.userJobRepository.update({ _id: _jobId }, { $set: { isInvalidRecords: true } });
+        await this.userJobRepository.update({ _id: jobId }, { $set: { isInvalidRecords: true } });
       }
 
-      return {
-        importedData: mappedData,
-        hasInvalidRecords: validationResult.hasInvalidRecords,
-        totalRecords: validationResult.totalRecords,
-        validRecords: validationResult.validRecords,
-        invalidRecords: validationResult.invalidRecords,
-        validData: validationResult.validData,
-        invalidData: validationResult.invalidData,
-      };
-    } catch (error) {}
+      return validationResult;
+    } catch (error) {
+      console.error(`[AutoImport] Failed to import data for job ${jobId}:`, error?.message || error);
+
+      return null;
+    }
   }
 
-  private async validateData(
-    _jobId: string,
-    mappedData: Record<string, unknown>[]
-  ): Promise<{
-    hasInvalidRecords: boolean;
-    totalRecords: number;
-    validRecords: number;
-    invalidRecords: number;
-    validData: Record<string, unknown>[];
-    invalidData: Record<string, unknown>[];
-    filteredData: Record<string, unknown>[];
-  }> {
+  // async because image columns with a size limit fetch the image sizes before validating
+  private async validateData({
+    userJob,
+    columns,
+    mappedData,
+  }: {
+    userJob: UserJobEntity;
+    columns: ColumnEntity[];
+    mappedData: Record<string, unknown>[];
+  }): Promise<IValidationResult> {
     try {
-      const userJob = await this.userJobRepository.findOne({ _id: _jobId });
-      if (!userJob) {
-        throw new Error(`Job not found for _jobId: ${_jobId}`);
-      }
-
-      // Get template columns (schema)
-      const columns = await this.columnRepo.find({ _templateId: userJob._templateId });
       if (!columns || columns.length === 0) {
         return {
           hasInvalidRecords: false,
@@ -150,7 +168,6 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
           invalidRecords: 0,
           validData: [],
           invalidData: [],
-          filteredData: [],
         };
       }
 
@@ -167,12 +184,12 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
       const validData: Record<string, unknown>[] = [];
       const invalidData: Record<string, unknown>[] = [];
 
-      const filters = userJob.filters || [];
+      const filters = userJob?.filters || [];
 
       const filteredData: Record<string, unknown>[] = [];
 
       for (const recordData of mappedData) {
-        const passesFilters = await this.applyDynamicFilters(recordData, filters);
+        const passesFilters = this.applyDynamicFilters(recordData, filters);
 
         if (passesFilters) {
           filteredData.push(recordData);
@@ -221,9 +238,10 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
         invalidRecords,
         validData,
         invalidData,
-        filteredData,
       };
     } catch (error) {
+      console.error('[AutoImport] Failed to validate data:', error?.message || error);
+
       return {
         hasInvalidRecords: false,
         totalRecords: 0,
@@ -231,7 +249,6 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
         invalidRecords: 0,
         validData: [],
         invalidData: [],
-        filteredData: [],
       };
     }
   }
@@ -255,81 +272,48 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
     );
   }
 
-  private async sendDataImportData(
-    _jobId: string,
-    allDataJson: Record<string, any>[],
-    page = 1,
-    initialCachedData?: SendImportJobCachedData,
-    areInvalidRecords?: boolean,
-    endsOn?: Date,
-    validationResult?: IValidationResult
-  ) {
-    try {
-      let cachedData = null;
-      if (!initialCachedData) {
-        cachedData = await this.getInitialCachedData(_jobId, null);
-      } else {
-        cachedData = initialCachedData;
-      }
-
-      if (cachedData && cachedData.callbackUrl) {
-        const { sendData } = this.buildSendData({
-          data: allDataJson,
-          uploadId: _jobId,
-          page,
-          chunkSize: cachedData.chunkSize,
-          recordFormat: cachedData.recordFormat,
-          chunkFormat: cachedData.chunkFormat,
-          ...cachedData,
-          isInvalidRecords: areInvalidRecords,
-        });
-
-        const headers =
-          cachedData.authHeaderName && cachedData.authHeaderValue
-            ? { [cachedData.authHeaderName]: cachedData.authHeaderValue }
-            : null;
-
-        const response = await this.makeApiCall({
-          data: sendData,
-          uploadId: _jobId,
-          page,
-          method: 'POST',
-          url: cachedData.callbackUrl,
-          headers,
-        });
-
-        await this.makeResponseEntry(response);
-
-        const nextPageNumber = this.getNextPageNumber({
-          totalRecords: allDataJson.length,
-          currentPage: page,
-          chunkSize: cachedData.chunkSize,
-        });
-
-        if (nextPageNumber) {
-          await this.sendDataImportData(
-            _jobId,
-            allDataJson,
-            nextPageNumber,
-            { ...cachedData, page: nextPageNumber },
-            areInvalidRecords,
-            endsOn,
-            validationResult
-          );
-        } else {
-          if (validationResult) {
-            // Get userJobInfo for finalization
-            const userJobInfo = await this.userJobRepository.getUserJobWithTemplate(_jobId);
-            await this.finalizeAutoImportJob(_jobId, validationResult, userJobInfo);
-          }
-        }
-      }
-    } catch (error) {
-      throw error;
+  private async sendDataImportData({
+    jobId,
+    records,
+    cachedData,
+    isInvalidRecords,
+  }: {
+    jobId: string;
+    records: Record<string, any>[];
+    cachedData: SendImportJobCachedData;
+    isInvalidRecords: boolean;
+  }): Promise<Partial<WebhookLogEntity>[]> {
+    const pageResponses: Partial<WebhookLogEntity>[] = [];
+    const totalPages = this.getTotalPages(records?.length, cachedData?.chunkSize) || Defaults.ONE;
+    let headers = null;
+    if (cachedData?.authHeaderName && cachedData?.authHeaderValue) {
+      headers = { [cachedData?.authHeaderName]: cachedData?.authHeaderValue };
     }
+
+    for (let page = Defaults.ONE; page <= totalPages; page++) {
+      const { sendData } = this.buildSendData({
+        ...cachedData,
+        data: records,
+        uploadId: jobId,
+        page,
+        isInvalidRecords,
+      });
+
+      const response = await this.makeApiCall({
+        data: sendData,
+        uploadId: jobId,
+        page,
+        method: 'POST',
+        url: cachedData?.callbackUrl,
+        headers,
+      });
+      pageResponses.push(response);
+    }
+
+    return pageResponses;
   }
 
-  private async applyDynamicFilters(record: Record<string, unknown>, filters: IFilter[]): Promise<boolean> {
+  private applyDynamicFilters(record: Record<string, unknown>, filters: IFilter[]): boolean {
     try {
       if (!filters || filters.length === 0) {
         return true;
@@ -338,7 +322,7 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
       for (const filter of filters) {
         const fieldValue = record[filter.field];
 
-        if (fieldValue === undefined || fieldValue === null) {
+        if (fieldValue == null) {
           return false;
         }
 
@@ -391,14 +375,18 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
     }
   }
 
-  private async finalizeAutoImportJob(
-    _jobId: string,
-    validationResult: IValidationResult,
-    userJobInfo: UserJobEntity
-  ): Promise<void> {
+  private async finalizeAutoImportJob({
+    jobId,
+    validationResult,
+    userJob,
+  }: {
+    jobId: string;
+    validationResult: IValidationResult;
+    userJob: UserJobEntity;
+  }): Promise<void> {
     try {
       await this.templateRepository.update(
-        { _id: userJobInfo._templateId },
+        { _id: userJob?._templateId },
         {
           $set: {
             isInvalidRecords: validationResult.hasInvalidRecords,
@@ -414,30 +402,41 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
           units: validationResult.totalRecords,
           billableMetricCode: BILLABLEMETRIC_CODE_ENUM.ROWS,
         },
-        userJobInfo.externalUserId
+        userJob?.externalUserId
       );
 
       await this.userJobRepository.update(
-        { _id: _jobId },
+        { _id: jobId },
         {
           $set: {
-            status: UserJobImportStatusEnum.RUNNING, //UserJobImportStatusEnum.COMPLETED,
+            status: UserJobImportStatusEnum.RUNNING,
             totalRecords: validationResult.totalRecords,
             validRecords: validationResult.validRecords,
             invalidRecords: validationResult.invalidRecords,
           },
         }
       );
-    } catch (error) {}
+    } catch (error) {
+      console.error(`[AutoImport] Failed to finalize job ${jobId}:`, error?.message || error);
+    }
   }
 
   private async getImageSizeInBytes(url: string): Promise<number | null> {
+    // image URLs come from the customer's feed: never call internal or private addresses (SSRF), even via redirects
+    if (!isUrlSafeForServerRequest(url)) return null;
     try {
-      const response = await axios.head(url, { timeout: IMAGE_URL_CHECK_TIMEOUT_MS });
+      const response = await axios.head(url, {
+        timeout: IMAGE_URL_CHECK_TIMEOUT_MS,
+        beforeRedirect: (redirectOptions: { href?: string }) => {
+          if (!isUrlSafeForServerRequest(redirectOptions?.href)) throw new Error('URL points to a restricted address');
+        },
+      });
       const contentLength = response.headers['content-length'];
 
       return contentLength ? Number(contentLength) : null;
     } catch (error) {
+      console.error(`[AutoImport] Could not read image size for ${url}:`, error?.message || error);
+
       return null;
     }
   }
@@ -462,16 +461,15 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
     }
 
     const urlList = Array.from(urls);
-    let nextIndex = 0;
-    const runWorker = async (): Promise<void> => {
-      while (nextIndex < urlList.length) {
-        const url = urlList[nextIndex];
-        nextIndex++;
-        sizeCache.set(url, await this.getImageSizeInBytes(url));
-      }
-    };
-    const workers = Array.from({ length: Math.min(IMAGE_URL_CHECK_CONCURRENCY, urlList.length) }, () => runWorker());
-    await Promise.all(workers);
+    const concurrency = Math.min(IMAGE_URL_CHECK_CONCURRENCY, urlList.length);
+    // each worker takes every concurrency-th URL, so at most `concurrency` HEAD requests run at once
+    await Promise.all(
+      Array.from({ length: concurrency }, async (_, worker) => {
+        for (let index = worker; index < urlList.length; index += concurrency) {
+          sizeCache.set(urlList[index], await this.getImageSizeInBytes(urlList[index]));
+        }
+      })
+    );
 
     return sizeCache;
   }
@@ -542,12 +540,17 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
               isValid = false;
             }
             break;
-          case ColumnTypesEnum.SELECT:
-            if (column.selectValues && !column.selectValues.includes(String(value))) {
-              errors[column.key] = `${column.key} must be one of: ${column.selectValues.join(', ')}`;
+          case ColumnTypesEnum.SELECT: {
+            const selectedValues = Array.isArray(value) ? value : [value];
+            const hasUnknownValue = selectedValues.some(
+              (selectedValue) => !column?.selectValues?.includes(String(selectedValue))
+            );
+            if (column?.selectValues && hasUnknownValue) {
+              errors[column?.key] = `${column?.key} must be one of: ${column?.selectValues?.join(', ')}`;
               isValid = false;
             }
             break;
+          }
           case ColumnTypesEnum.IMAGE:
             const imageUrlRegex = /^https?:\/\/.+\.(jpg|jpeg|png|gif|bmp|webp|svg)$/i;
             if (!imageUrlRegex.test(String(value))) {
@@ -618,8 +621,8 @@ export class SendAutoImportJobDataConsumer extends SendImportJobDataConsumer {
           if (!isValid) break;
         }
       }
-
-      return { isValid, errors };
     }
+
+    return { isValid, errors };
   }
 }

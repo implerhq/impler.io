@@ -102,7 +102,9 @@ export function useDataGrid({ limit }: IDataGridProps) {
     IErrorObject,
     IColumn[],
     [string, string]
-  >([`columns:${uploadInfo._id}`, uploadInfo._id], () => api.getColumns(uploadInfo._id));
+  >([`columns:${uploadInfo._id}`, uploadInfo._id], () => api.getColumns(uploadInfo._id), {
+    enabled: !!uploadInfo?._id,
+  });
 
   const { mutate: refetchReviewData, isLoading: isReviewDataLoading } = useMutation<
     IReviewData,

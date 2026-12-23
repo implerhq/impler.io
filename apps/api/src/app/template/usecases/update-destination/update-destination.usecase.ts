@@ -2,7 +2,6 @@ import { DestinationsEnum } from '@impler/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TemplateRepository, BubbleDestinationRepository, WebhookDestinationRepository } from '@impler/dal';
 import { BubbleIoService } from '@shared/services/bubble-io.service';
-import { DocumentNotFoundException } from '@shared/exceptions/document-not-found.exception';
 import { UpdateCustomization } from '../update-customization/update-customization.usecase';
 import { UpdateDestinationCommand, BubbleIoDestinationObject } from '../../commands/update-destination.command';
 
@@ -18,16 +17,17 @@ export class UpdateDestination {
 
   async execute(_templateId: string, data: UpdateDestinationCommand, _projectId?: string) {
     const template = _projectId
-      ? await this.templateRepository.findOne({ _id: _templateId, _projectId })
-      : await this.templateRepository.findById(_templateId);
+      ? await this.templateRepository.findOne({ _id: _templateId, _projectId }, 'destination')
+      : await this.templateRepository.findById(_templateId, 'destination');
 
     if (!template) {
       throw new NotFoundException('Template not found or does not belong to this project');
     }
 
     if (!data.destination) {
-      if (template.destination === DestinationsEnum.WEBHOOK) this.webhookDestinationRepo.delete({ _templateId });
-      else if (template.destination === DestinationsEnum.BUBBLEIO) this.bubbleDestinationRepo.delete({ _templateId });
+      if (template.destination === DestinationsEnum.WEBHOOK) await this.webhookDestinationRepo.delete({ _templateId });
+      else if (template.destination === DestinationsEnum.BUBBLEIO)
+        await this.bubbleDestinationRepo.delete({ _templateId });
 
       await this.templateRepository.update(
         { _id: _templateId },

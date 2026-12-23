@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { ApiOperation } from '@nestjs/swagger';
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Res } from '@nestjs/common';
 
 import { IJwtPayload } from '@impler/shared';
 import {
@@ -15,9 +15,10 @@ import {
   DeclineInvitation,
   TeamMemberMeta,
 } from './usecase';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { AdminAccess, ProjectAccess } from '@shared/framework/project-access.decorator';
 import { CONSTANTS, COOKIE_CONFIG } from '@shared/constants';
 import { UserSession } from '@shared/framework/user.decorator';
+import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 import { InvitationDto } from './dto/invtation.dto';
 import { UpdateTeamMemberDto } from './dto/update-team-member.dto';
 
@@ -49,7 +50,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Fetch Team members details who have got the invitation',
   })
-  @UseGuards(JwtAuthGuard)
+  @ProjectAccess()
   async sentProjectInvitationRoute(@UserSession() user: IJwtPayload) {
     return this.sentInvitations.exec({
       email: user.email,
@@ -61,7 +62,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Invite Other Team Members to the Project',
   })
-  @UseGuards(JwtAuthGuard)
+  @AdminAccess()
   async projectInvitationRoute(@UserSession() user: IJwtPayload, @Body() invitationDto: InvitationDto) {
     return await this.invite.exec({
       invitatedBy: user.email,
@@ -77,9 +78,10 @@ export class TeamController {
   @ApiOperation({
     summary: 'Change the role of a particular team member',
   })
+  @AdminAccess()
   async updateTeamMemberRoleRoute(
     @UserSession() user: IJwtPayload,
-    @Param('memberId') memberId: string,
+    @Param('memberId', ValidateMongoId) memberId: string,
     @Body() updateTeamMemberData: UpdateTeamMemberDto
   ) {
     return this.updateTeamMember.exec(memberId, updateTeamMemberData, user._projectId);
@@ -89,7 +91,8 @@ export class TeamController {
   @ApiOperation({
     summary: 'Remove a team member from the project',
   })
-  async removeTeamMemberRoute(@UserSession() user: IJwtPayload, @Param('memberId') memberId: string) {
+  @AdminAccess()
+  async removeTeamMemberRoute(@UserSession() user: IJwtPayload, @Param('memberId', ValidateMongoId) memberId: string) {
     return await this.removeTeamMember.exec(memberId, user._projectId);
   }
 
@@ -98,7 +101,7 @@ export class TeamController {
   @ApiOperation({
     summary: 'Fetch an already sent invitation when the user tries to accept the invitation',
   })
-  async getProjectInvitationRoute(@Param('invitationId') invitationId: string) {
+  async getProjectInvitationRoute(@Param('invitationId', ValidateMongoId) invitationId: string) {
     return this.getInvitation.exec(invitationId);
   }
 
@@ -108,7 +111,8 @@ export class TeamController {
   })
   async acceptInvitationRoute(
     @UserSession() user: IJwtPayload,
-    @Query('invitationId') invitationId: string,
+    // The web client sends the id as a query value (the path segment is not filled), so it is read from the query
+    @Query('invitationId', ValidateMongoId) invitationId: string,
     @Res({ passthrough: true }) response: Response
   ) {
     const { accessToken, screen } = await this.acceptInvitation.exec({ invitationId, user });
@@ -124,7 +128,10 @@ export class TeamController {
   @ApiOperation({
     summary: 'Decline an Invitation',
   })
-  async declineInvitationRoute(@Param('invitationId') invitationId: string, @UserSession() user: IJwtPayload) {
+  async declineInvitationRoute(
+    @Param('invitationId', ValidateMongoId) invitationId: string,
+    @UserSession() user: IJwtPayload
+  ) {
     return this.declineInvitation.exec({
       invitationId,
       user,
@@ -135,7 +142,8 @@ export class TeamController {
   @ApiOperation({
     summary: 'Fetch Meta Related to TeamMembers in Current Plan',
   })
-  async teamMembersMetaRoute(@Param('projectId') projectId: string) {
+  @ProjectAccess()
+  async teamMembersMetaRoute(@Param('projectId', ValidateMongoId) projectId: string) {
     return this.teamMemberMeta.exec(projectId);
   }
 
@@ -143,7 +151,8 @@ export class TeamController {
   @ApiOperation({
     summary: 'Revoke sent invitation',
   })
-  async cancelInvitationRoute(@Param('invitationId') invitationId: string) {
+  @AdminAccess()
+  async cancelInvitationRoute(@Param('invitationId', ValidateMongoId) invitationId: string) {
     return await this.revokeInvitation.exec(invitationId);
   }
 }

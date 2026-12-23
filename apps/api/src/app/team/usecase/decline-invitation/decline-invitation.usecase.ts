@@ -17,14 +17,16 @@ export class DeclineInvitation {
   ) {}
 
   async exec({ invitationId, user }: { invitationId: string; user: IJwtPayload }) {
-    const invitation = await this.projectInvitationRepository.findOne({ _id: invitationId });
-    const environment = await this.environmentRepository.findOne({
-      _projectId: invitation._projectId,
-    });
-
-    const project = await this.projectRepository.findOne({ _id: environment._projectId });
-
+    const invitation = await this.projectInvitationRepository.findOne(
+      { _id: invitationId },
+      '_projectId invitationToEmail invitedBy'
+    );
     if (!invitation) throw new DocumentNotFoundException('Invitation', invitationId);
+
+    const environment = await this.environmentRepository.findOne({ _projectId: invitation._projectId }, 'key');
+    const project = await this.projectRepository.findOne({ _id: invitation._projectId }, 'name');
+    // An invitation left over from a deleted project
+    if (!environment || !project) throw new DocumentNotFoundException('Project', String(invitation._projectId));
 
     await this.projectInvitationRepository.delete({ _id: invitationId });
 

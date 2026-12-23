@@ -1,5 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { notifier } from '@util';
+import { ERROR_MESSAGES } from '@config';
 import { FlowsEnum } from '@types';
 import { useAPIState } from '@store/api.context';
 import { useAppState } from '@store/app.context';
@@ -39,6 +41,12 @@ export function usePhase0({ goNext }: IUsePhase0Props) {
         } else {
           goNext();
         }
+      },
+      onError(importConfigError: IErrorObject) {
+        notifier.showError({
+          title: importConfigError?.error || ERROR_MESSAGES.TITLE,
+          message: importConfigError?.message || ERROR_MESSAGES.GENERIC,
+        });
       },
     }
   );

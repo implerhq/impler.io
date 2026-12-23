@@ -42,7 +42,7 @@ export function WelcomeImporterModal({ onDoWelcomeWidgetAction }: IWelcomeImport
           </Anchor>
         </Text>
         <Text color="dimmed">Need help embedding your first importer?</Text>
-        <Link target="_blank" href={CONSTANTS.IMPLER_CAL_QUICK_MEETING}>
+        <Link target="_blank" rel="noopener noreferrer" href={CONSTANTS.IMPLER_CAL_QUICK_MEETING}>
           Book a 15-min onboarding call
         </Link>
         <Flex w="100%" gap="md" mt="md">

@@ -19,7 +19,7 @@ export class RequestForgotPassword {
   ) {}
 
   async execute(command: RequestForgotPasswordCommand) {
-    const user = await this.userRepository.findByEmail(command.email);
+    const user = await this.userRepository.findByEmail(command.email, '_id email resetTokenDate resetTokenCount');
     if (user && user.email) {
       const { error, isBlocked } = this.isRequestBlocked(user);
       if (isBlocked) {

@@ -26,10 +26,6 @@ export function CodeOutput({ output, error }: CodeOutputProps) {
           showGutter
           readOnly
           value={output ? String(output) : 'No output returned, check logs in case of errors!'}
-          /*
-           *   minLines={minLines}
-           *   maxLines={maxLines}
-           */
           wrapEnabled
           setOptions={{
             displayIndentGuides: true,
@@ -54,10 +50,6 @@ export function CodeOutput({ output, error }: CodeOutputProps) {
           showGutter
           readOnly
           value={error ? String(error) : ''}
-          /*
-           *   minLines={minLines}
-           *   maxLines={maxLines}
-           */
           wrapEnabled
           setOptions={{
             displayIndentGuides: true,

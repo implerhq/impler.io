@@ -28,15 +28,19 @@ export class SendSampleRequest implements OnModuleInit {
     extra?: JSON | string;
     authHeaderValue?: string;
   }) {
-    const webhookDestination = await this.webookDataRepository.findOne({
-      _templateId: templateId,
-    });
+    const webhookDestination = await this.webookDataRepository.findOne(
+      { _templateId: templateId },
+      'callbackUrl chunkSize authHeaderName'
+    );
 
     if (!webhookDestination?.callbackUrl) {
       throw new HttpException('Webhook URL not configured', HttpStatus.NOT_FOUND);
     }
 
-    const columns = await this.columnRepository.find({ _templateId: templateId });
+    const columns = await this.columnRepository.find(
+      { _templateId: templateId },
+      'key type selectValues defaultValue validations dateFormats regex'
+    );
     const chunkSize = webhookDestination.chunkSize || 5;
     const sampleRecordCount = 15; // Generate more records to test chunking
     const sampleData = this.generateSampleData(columns as IColumn[], sampleRecordCount);

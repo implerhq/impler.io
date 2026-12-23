@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
 import { notifier } from '@util';
@@ -14,7 +15,9 @@ interface IUseCompleteImportProps {
 export const useCompleteImport = ({ onNext }: IUseCompleteImportProps) => {
   const { api } = useAPIState();
   const { uploadInfo, setUploadInfo, host, maxRecords } = useAppState();
-  const { isLoading: isCompleteImportLoading, mutate: completeImport } = useMutation<
+  // the upload whose confirm was sent; it is cleared only when the confirm fails, so it can be tried again
+  const confirmedUploadRef = useRef<string | null>(null);
+  const { isLoading: isCompleteImportLoading, mutate: confirmReview } = useMutation<
     {
       email: string;
       uploadInfo: IUpload;
@@ -43,9 +46,17 @@ export const useCompleteImport = ({ onNext }: IUseCompleteImportProps) => {
       onNext?.(uploadData.uploadInfo, uploadData.importedData);
     },
     onError(error: IErrorObject) {
+      confirmedUploadRef.current = null;
       notifier.showError({ message: error.message, title: error.error });
     },
   });
+
+  // one confirm per upload even on a double-click; a second one is rejected and its error shows over the success screen
+  const completeImport = () => {
+    if (confirmedUploadRef.current === uploadInfo._id) return;
+    confirmedUploadRef.current = uploadInfo._id;
+    confirmReview();
+  };
 
   return { isCompleteImportLoading, completeImport };
 };

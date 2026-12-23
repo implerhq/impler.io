@@ -30,6 +30,8 @@ class Impler {
 
   private isWidgetReady: boolean = false;
 
+  private widgetOrigin: string | undefined;
+
   constructor(onloadFunc = function () {}) {
     this.onloadFunc = onloadFunc;
     this.widgetVisible = false;
@@ -91,7 +93,7 @@ class Impler {
           host: location.host,
         },
       },
-      '*'
+      this.getWidgetOrigin()
     );
   };
 
@@ -101,7 +103,7 @@ class Impler {
       {
         type: WidgetEventTypesEnum.CLOSE_WIDGET,
       },
-      '*'
+      this.getWidgetOrigin()
     );
     this.hideWidget();
   }
@@ -109,6 +111,15 @@ class Impler {
   isReady = () => this.isWidgetReady;
 
   // PRIVATE METHODS
+  getWidgetOrigin = () => {
+    if (this.widgetOrigin) return this.widgetOrigin;
+    try {
+      return new URL(this.iframe?.src || IFRAME_URL || '', location.href).origin;
+    } catch (error) {
+      return '*';
+    }
+  };
+
   ensureMounted = () => {
     if (!document.getElementById(IFRAME_ID)) {
       throw new UnmountedError('impler.init needs to be called first');
@@ -116,6 +127,9 @@ class Impler {
   };
 
   receiveMessage = (event: any) => {
+    // Only the widget iframe may report events; other scripts on the page could otherwise fake imported data.
+    if (!this.iframe || event?.source !== this.iframe.contentWindow) return;
+    if (event?.origin && event.origin !== 'null') this.widgetOrigin = event.origin;
     if (!!event && !!event.data && !!event.data.type) {
       // eslint-disable-next-line default-case
       switch (event.data.type) {

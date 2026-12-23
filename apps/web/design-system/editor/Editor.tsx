@@ -2,6 +2,8 @@ import AceEditor from 'react-ace';
 import 'ace-builds/src-noconflict/mode-json5';
 import 'ace-builds/src-noconflict/theme-monokai';
 import 'ace-builds/src-noconflict/mode-javascript';
+// #21: bundle the snippets so Ace does not fetch them from a path that 404s
+import 'ace-builds/src-noconflict/snippets/javascript';
 import { snippetCompleter } from 'ace-builds/src-noconflict/ext-language_tools';
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -77,6 +79,8 @@ export function Editor({
         enableSnippets: true,
         showLineNumbers: true,
         tabSize: 2,
+        // the syntax worker file is not served by Next.js (404); highlighting and completion work without it
+        useWorker: false,
       }}
     />
   );

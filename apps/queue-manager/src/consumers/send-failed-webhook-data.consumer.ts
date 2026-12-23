@@ -15,12 +15,20 @@ export class SendFailedWebhookDataConsumer extends BaseConsumer {
 
   async message(message: { content: string }): Promise<void> {
     const fetchedId = JSON.parse(message.content);
-    const apiData = await this.failedWebhookRetryRequestsRepository.findOne({ _id: fetchedId });
+    const apiData = await this.failedWebhookRetryRequestsRepository.findOne(
+      { _id: fetchedId },
+      '_webhookLogId _uploadId dataContent retryCount retryInterval importName error'
+    );
+    // A duplicate message for a row that was already retried and deleted
+    if (!apiData) return;
     const response = await this.makeApiCall(apiData.dataContent as unknown as ISendDataParameters);
 
     if (response.status === StatusEnum.FAILED && apiData.retryCount > 1) {
       const createdRetryRequest = await this.failedWebhookRetryRequestsRepository.create({
         _webhookLogId: apiData._webhookLogId,
+        _uploadId: apiData._uploadId,
+        importName: apiData.importName,
+        error: apiData.error,
         dataContent: apiData.dataContent,
         retryCount: apiData.retryCount - 1,
         retryInterval: apiData.retryInterval,

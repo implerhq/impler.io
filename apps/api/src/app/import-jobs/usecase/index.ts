@@ -4,7 +4,6 @@ import { CreateJobMapping } from './create-jobmapping/create-jobmapping.usecase'
 import { UpdateUserJob } from './update-userjob/update-userjob.usecase';
 import { GetUserJob } from './get-userjob/get-userjob.usecase';
 import { RSSXMLService } from '@impler/services';
-import { QueueService } from '@shared/services/queue.service';
 import { UserJobPause } from './userjob-usecase/userjob-pause.usecase';
 import { UserJobDelete } from './userjob-usecase/userjob-delete.usecase';
 import { UserJobTerminate } from './userjob-usecase/userjob-terminate.usecase';
@@ -18,7 +17,6 @@ export const USECASES = [
   UpdateUserJob,
   GetUserJob,
   RSSXMLService,
-  QueueService,
   UserJobResume,
   UserJobPause,
   UserJobDelete,

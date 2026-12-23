@@ -15,25 +15,17 @@ export class Verify {
   ) {}
 
   async execute(_userId: string, command: VerifyCommand) {
-    const user = await this.userRepository.findOne({
-      _id: _userId,
-      verificationCode: command.code,
-    });
+    // The code is checked and the user verified in one write; no match means a wrong code
+    const user = await this.userRepository.findOneAndUpdate(
+      { _id: _userId, verificationCode: command.code },
+      { $set: { isEmailVerified: true } },
+      { new: true, projection: '_id email firstName lastName' }
+    );
 
     if (!user) {
       throw new InvalidVerificationCodeException();
     }
 
-    await this.userRepository.findOneAndUpdate(
-      {
-        _id: _userId,
-      },
-      {
-        $set: {
-          isEmailVerified: true,
-        },
-      }
-    );
     const apiKey = await this.environmentRepository.getApiKeyForUserId(user._id);
 
     const token = this.authService.getSignedToken({

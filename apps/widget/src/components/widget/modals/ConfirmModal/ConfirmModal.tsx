@@ -14,6 +14,17 @@ interface IPromptModalProps {
   cancelLabel: string;
 }
 
+// escape the text, then allow back only simple formatting tags used by the default texts
+const ALLOWED_TAGS_REGEX = /&lt;(\/?)(b|strong|i|em|br)\s*\/?&gt;/gi;
+const toSafeHtml = (text?: string) =>
+  (text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(ALLOWED_TAGS_REGEX, '<$1$2>');
+
 export function ConfirmModal(props: IPromptModalProps) {
   const { opened, onCancel, onConfirm, title, subTitle, confirmLabel, cancelLabel } = props;
 
@@ -24,7 +35,7 @@ export function ConfirmModal(props: IPromptModalProps) {
         <Title color={colors.red} order={3} mt="sm">
           {title}
         </Title>
-        <Text color="dimmed" mb="sm" dangerouslySetInnerHTML={{ __html: subTitle }} />
+        <Text color="dimmed" mb="sm" dangerouslySetInnerHTML={{ __html: toSafeHtml(subTitle) }} />
         <Group spacing="sm" style={{ flexDirection: 'row' }}>
           <Button onClick={onCancel} color="gray" variant="outline">
             {cancelLabel}

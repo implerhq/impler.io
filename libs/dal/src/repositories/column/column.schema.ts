@@ -37,4 +37,7 @@ interface IColumnDocument extends ColumnEntity, Document {
   _id: never;
 }
 
+// Columns are always read by template and sorted by frozen first, then sequence
+columnSchema.index({ _templateId: 1, isFrozen: -1, sequence: 1 });
+
 export const Column = models.Column || model<IColumnDocument>('Column', columnSchema);

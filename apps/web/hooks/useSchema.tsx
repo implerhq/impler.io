@@ -4,7 +4,7 @@ import { modals } from '@mantine/modals';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { notify } from '@libs/notify';
 import { track } from '@libs/amplitude';
 import { IColumn, IErrorObject } from '@impler/shared';
@@ -108,6 +108,7 @@ export function useSchema({ templateId }: UseSchemaProps) {
       onSuccess: () => {
         queryClient.invalidateQueries([API_KEYS.TEMPLATE_COLUMNS_LIST, templateId]);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
   const { updateColumns } = useUpdateBulkColumns({ templateId });

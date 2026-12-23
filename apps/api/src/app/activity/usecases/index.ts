@@ -9,6 +9,6 @@ export * from './upload-history/upload-history.usecase';
 export * from './retry-upload/retry-upload.usecase';
 export * from './webhook-logs/webhook-logs.usecase';
 
-export const USE_CASES = [UploadSummary, UploadHistory, RetryUpload, WebhookLogs, QueueService];
+export const USE_CASES = [UploadSummary, UploadHistory, RetryUpload, WebhookLogs];
 
 export { UploadSummary, UploadHistory, RetryUpload, WebhookLogs, QueueService };

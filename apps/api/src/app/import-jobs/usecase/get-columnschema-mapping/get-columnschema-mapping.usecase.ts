@@ -11,15 +11,18 @@ export class GetColumnSchemaMapping {
   ) {}
 
   async execute(_jobId: string): Promise<JobMappingEntity[]> {
-    const userJob = await this.userJobRepository.findOne({ _id: _jobId });
+    // Sets the status and returns the template id in one call; null means the job does not exist
+    const userJob = await this.userJobRepository.findOneAndUpdate(
+      { _id: _jobId },
+      { $set: { status: UserJobImportStatusEnum.MAPPING } },
+      { projection: '_templateId' }
+    );
 
     if (!userJob) {
       throw new BadRequestException(APIMessages.USER_JOB_NOT_FOUND);
     }
 
-    await this.userJobRepository.update({ _id: _jobId }, { $set: { status: UserJobImportStatusEnum.MAPPING } });
-
-    const columns = await this.columnRepository.find({ _templateId: userJob._templateId });
+    const columns = await this.columnRepository.find({ _templateId: userJob._templateId }, 'key name isRequired');
     const jobsMapping = columns.map((column) => ({
       key: column.key,
       name: column.name,

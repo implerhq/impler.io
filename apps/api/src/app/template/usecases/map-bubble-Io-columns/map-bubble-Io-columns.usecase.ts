@@ -15,7 +15,7 @@ export class MapBubbleIoColumns {
   ) {}
 
   async execute(_templateId: string, data: UpdateDestinationCommand) {
-    const template = await this.templateRepository.findById(_templateId);
+    const template = await this.templateRepository.findById(_templateId, 'destination');
 
     if (!template) {
       throw new DocumentNotFoundException('Template', _templateId);
@@ -27,7 +27,7 @@ export class MapBubbleIoColumns {
         const columns = this.bubbleIoService.createColumns(things, _templateId);
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
-        await this.updateTemplateColumns.execute(columns, _templateId);
+        await this.updateTemplateColumns.execute({ userColumns: columns, _templateId, template });
       } catch (error) {
         throw new BadRequestException(error.message);
       }

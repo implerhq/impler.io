@@ -7,6 +7,7 @@ import {
   BubbleDestinationEntity,
 } from '@impler/dal';
 import { DestinationsEnum } from '@impler/shared';
+import { DocumentNotFoundException } from '@shared/exceptions/document-not-found.exception';
 
 @Injectable()
 export class GetDestination {
@@ -17,7 +18,10 @@ export class GetDestination {
   ) {}
 
   async execute(_templateId: string) {
-    const template = await this.templateRepository.findById(_templateId);
+    const template = await this.templateRepository.findById(_templateId, 'destination');
+    if (!template) {
+      throw new DocumentNotFoundException('Template', _templateId);
+    }
 
     const destinationData: {
       destination: DestinationsEnum;

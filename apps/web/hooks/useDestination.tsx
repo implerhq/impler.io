@@ -118,11 +118,11 @@ export function useDestination({ template }: UseDestinationProps) {
       },
     }
   );
-  const {
-    mutate: sendSampleRequestApi,
-    isLoading: isSendSampleRequestLoading,
-    isPending: isSendSampleRequestPending,
-  } = useMutation<unknown, IErrorObject, SendSampleRequestParams>(
+  const { mutate: sendSampleRequestApi, isLoading: isSendSampleRequestLoading } = useMutation<
+    unknown,
+    IErrorObject,
+    SendSampleRequestParams
+  >(
     (apiConfig: SendSampleRequestParams) =>
       commonApi<unknown>(API_KEYS.TEMPLATE_SAMPLE_GET as any, {
         parameters: [apiConfig.templateId || template._id],
@@ -239,7 +239,7 @@ export function useDestination({ template }: UseDestinationProps) {
     sendSampleRequestApi,
     openSampleRequestModal,
     isSendSampleRequestLoading,
-    isSendSampleRequestPending,
+    isSendSampleRequestPending: isSendSampleRequestLoading,
     bubbleIoIntegrationUnavailable,
     webhookRetrySettingsUnavailable,
     mapBubbleIoColumns,

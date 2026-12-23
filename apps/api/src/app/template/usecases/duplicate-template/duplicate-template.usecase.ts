@@ -25,24 +25,34 @@ export class DuplicateTemplate {
   ) {}
 
   async execute(_templateId: string, command: DuplicateTemplateCommand) {
-    const templateData = await this.templateRepository.findById(_templateId, 'name destination');
+    const templateData = await this.templateRepository.findById(_templateId, 'name destination imageColumns');
 
     validateNotFound(templateData, 'template');
 
+    const copiesColumns = command.duplicateColumns && templateData.destination !== DestinationsEnum.BUBBLEIO;
+    // RT-5: the copy keeps the destination it gets a webhook/bubble row for, and the image columns it gets columns for
     const newTemplate = await this.templateRepository.create({
       name: command.name,
       _projectId: command._projectId,
+      ...(command.duplicateDestination && templateData?.destination ? { destination: templateData.destination } : {}),
+      ...(copiesColumns ? { imageColumns: templateData?.imageColumns || [] } : {}),
     });
 
     if (command.duplicateDestination) {
       if (templateData.destination === DestinationsEnum.WEBHOOK) {
-        const webhookDestination = await this.webhookDestinationRepository.find({ _templateId });
+        const webhookDestination = await this.webhookDestinationRepository.findOne(
+          { _templateId },
+          '-_id callbackUrl authHeaderName chunkSize retryInterval retryCount'
+        );
         await this.webhookDestinationRepository.create({
           _templateId: newTemplate._id,
           ...webhookDestination,
         });
       } else if (templateData.destination === DestinationsEnum.BUBBLEIO) {
-        const bubbleDestination = await this.buubleIoDestinationRepository.find({ _templateId });
+        const bubbleDestination = await this.buubleIoDestinationRepository.findOne(
+          { _templateId },
+          '-_id bubbleAppUrl apiPrivateKey'
+        );
         await this.buubleIoDestinationRepository.create({
           _templateId: newTemplate._id,
           ...bubbleDestination,
@@ -50,13 +60,13 @@ export class DuplicateTemplate {
       }
     }
 
-    if (command.duplicateColumns && templateData.destination !== DestinationsEnum.BUBBLEIO) {
+    if (copiesColumns) {
       const columns = await this.columnRepository.find(
         {
           _templateId,
         },
         // eslint-disable-next-line max-len
-        '-_id name key alternateKeys isRequired isUnique type regex regexDescription selectValues dateFormats sequence defaultValue allowMultiSelect description'
+        '-_id name key alternateKeys isRequired isUnique isFrozen type regex regexDescription selectValues dateFormats sequence defaultValue allowMultiSelect delimiter description validations maxImageSize'
       );
 
       await this.columnRepository.createMany(

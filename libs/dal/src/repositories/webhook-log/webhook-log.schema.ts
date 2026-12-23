@@ -52,4 +52,7 @@ interface IWebhookLogDocument extends WebhookLogEntity, Document {
   _id: never;
 }
 
+// Activity webhook logs are read per upload, newest first
+webhookSchema.index({ _uploadId: 1, createdAt: -1, _id: -1 });
+
 export const WebhookLog = models.WebhookLog || model<IWebhookLogDocument>('WebhookLog', webhookSchema);

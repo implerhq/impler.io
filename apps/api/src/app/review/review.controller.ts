@@ -1,21 +1,11 @@
 import { ApiOperation, ApiTags, ApiSecurity, ApiQuery, ApiOkResponse } from '@nestjs/swagger';
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseArrayPipe,
-  Post,
-  Put,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseArrayPipe, Post, Put, Query } from '@nestjs/common';
 
 import { APIMessages } from '@shared/constants';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { validateUploadStatus } from '@shared/helpers/upload.helpers';
 import { Defaults, ACCESS_KEY_NAME, UploadStatusEnum, ReviewDataTypesEnum } from '@impler/shared';
+import { UploadRepository } from '@impler/dal';
 
 import {
   Replace,
@@ -37,6 +27,7 @@ import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 @Controller('/review')
 @ApiTags('Review')
 @ApiSecurity(ACCESS_KEY_NAME)
+@NoFinanceAccess()
 export class ReviewController {
   constructor(
     private replace: Replace,
@@ -47,7 +38,8 @@ export class ReviewController {
     private startProcess: StartProcess,
     private updateRecord: UpdateRecord,
     private updateRecords: UpdateRecords,
-    private getFileInvalidData: GetUploadData
+    private getFileInvalidData: GetUploadData,
+    private uploadRepository: UploadRepository
   ) {}
 
   @Get(':uploadId')
@@ -89,6 +81,7 @@ export class ReviewController {
 
     const uploadData = await this.getUpload.execute({
       uploadId: _uploadId,
+      select: 'totalRecords validRecords invalidRecords',
     });
 
     if (!uploadData) throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
@@ -113,38 +106,57 @@ export class ReviewController {
   async doReviewData(@Param('uploadId', ValidateMongoId) _uploadId: string) {
     const uploadData = await this.getUpload.execute({
       uploadId: _uploadId,
+      select:
+        'status _templateId _uploadedFileId customSchema headings extra headerRow totalRecords validRecords invalidRecords',
     });
     if (!uploadData) throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
 
     if (uploadData.status === UploadStatusEnum.MAPPED) {
-      await this.doReview.execute(_uploadId);
+      await this.doReview.execute({ _uploadId, uploadInfo: uploadData });
     } else if (uploadData.status === UploadStatusEnum.REVIEWING) {
-      await this.doReReview.execute(_uploadId);
+      await this.doReReview.execute({ _uploadId, uploadInfo: uploadData });
+    } else if (uploadData.status === UploadStatusEnum.TERMINATED) {
+      throw new BadRequestException(APIMessages.UPLOAD_TERMINATED);
     }
   }
 
   @Post(':uploadId/confirm')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Confirm review data for uploaded file',
   })
   async doConfirmReview(@Param('uploadId', ValidateMongoId) _uploadId: string, @Body() body: { maxRecords?: number }) {
-    const uploadInformation = await this.getUpload.execute({
-      uploadId: _uploadId,
-      select: 'status _validDataFileId _invalidDataFileId totalRecords invalidRecords _templateId',
-    });
+    // Claim the upload in one write, so a second Confirm sent at the same moment cannot send the data again
+    const uploadInformation = await this.uploadRepository.findOneAndUpdate(
+      { _id: _uploadId, status: UploadStatusEnum.REVIEWING },
+      { status: UploadStatusEnum.CONFIRMED },
+      {
+        new: false,
+        projection:
+          'status _templateId _uploadedFileId originalFileName customSchema customRecordFormat totalRecords validRecords invalidRecords',
+      }
+    );
 
-    // throw error if upload information not found
-    validateNotFound(uploadInformation, 'upload');
+    if (!uploadInformation) {
+      // only on a failed claim: read the status to return the same message as before
+      const current = await this.getUpload.execute({ uploadId: _uploadId, select: 'status' });
+      validateNotFound(current, 'upload');
+      validateUploadStatus(current.status as UploadStatusEnum, [UploadStatusEnum.REVIEWING]);
+      throw new BadRequestException(APIMessages.IN_PROGRESS);
+    }
 
-    // upload files with status reviewing can only be confirmed
-    validateUploadStatus(uploadInformation.status as UploadStatusEnum, [UploadStatusEnum.REVIEWING]);
-
-    return this.startProcess.execute(_uploadId, body.maxRecords);
+    try {
+      return await this.startProcess.execute({ _uploadId, uploadInfo: uploadInformation, maxRecords: body.maxRecords });
+    } catch (error) {
+      // the import did not start (for example max records): give the upload back to review, as before
+      await this.uploadRepository.update(
+        { _id: _uploadId, status: UploadStatusEnum.CONFIRMED },
+        { status: UploadStatusEnum.REVIEWING }
+      );
+      throw error;
+    }
   }
 
   @Put(':uploadId/record')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Update review record for ongoing import',
   })
@@ -153,7 +165,6 @@ export class ReviewController {
   }
 
   @Put(':uploadId/records')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Delete review records for ongoing import',
   })
@@ -165,7 +176,6 @@ export class ReviewController {
   }
 
   @Post(':uploadId/delete-records')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Delete review record for ongoing import',
   })
@@ -177,7 +187,6 @@ export class ReviewController {
   }
 
   @Put(':uploadId/replace')
-  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Replace review data for ongoing import',
   })

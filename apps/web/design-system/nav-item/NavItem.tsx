@@ -15,7 +15,12 @@ export function NavItem({ target, icon, title, active, href }: NavItemProps) {
   const { classes } = useStyles({ active });
 
   return (
-    <Link href={href} target={target} className={classes.link}>
+    <Link
+      href={href}
+      target={target}
+      rel={target === '_blank' ? 'noopener noreferrer' : undefined}
+      className={classes.link}
+    >
       <Flex className={classes.root}>
         {icon}
         <Text size="sm">{title}</Text>

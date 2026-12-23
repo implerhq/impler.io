@@ -179,6 +179,7 @@ interface TableProps {
   selectEnabled?: boolean;
   afterRender?: () => void;
   beforePaste?: () => void;
+  afterPaste?: () => void;
   columnDefs: HotItemSchema[];
   data?: Record<string, any>[];
   columnDescriptions?: string[];
@@ -199,6 +200,7 @@ export const Table = forwardRef<HotTableClass, TableProps>(
       data,
       hideCheckBox,
       beforePaste,
+      afterPaste,
       columnDescriptions,
       allChecked,
       onRowCheck,
@@ -256,8 +258,9 @@ export const Table = forwardRef<HotTableClass, TableProps>(
           }
         }}
         afterGetColHeader={(i, TH) => {
+          // heading text comes from user data, render it as text not HTML
           TH.innerHTML = '';
-          TH.innerHTML = headings[i];
+          TH.textContent = headings[i] ?? '';
 
           if (!selectEnabled && i < 0) {
             TH.innerHTML = '#';
@@ -303,6 +306,7 @@ export const Table = forwardRef<HotTableClass, TableProps>(
         colHeaders={headings}
         rowHeaders={rowHeaders}
         beforePaste={beforePaste}
+        afterPaste={afterPaste}
         afterRender={afterRender}
         minSpareRows={minSpareRows}
         fixedColumnsLeft={frozenColumns}

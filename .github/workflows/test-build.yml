@@ -42,9 +42,18 @@ jobs:
       - name: Nestjs
         run: npm i -g @nestjs/cli
       
+      # Install also builds every package through the root "postinstall" (pnpm build).
       - uses: pnpm/action-setup@v2.0.1
         env:
           CI: false
         with:
           version: 8.9.0
           run_install: true
+
+      - name: Typecheck API and queue manager
+        run: |
+          pnpm --filter @impler/api exec tsc -p tsconfig.build.json --noEmit
+          pnpm --filter @impler/queue-manager exec tsc -p tsconfig.build.json --noEmit
+
+      - name: API unit tests
+        run: pnpm test:api

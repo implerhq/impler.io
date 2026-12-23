@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   FileMimeTypesEnum,
   UploadStatusEnum,
@@ -22,6 +22,7 @@ import {
 import { FileNameService } from '@impler/services';
 
 import { StorageService } from '@impler/services';
+import { APIMessages } from '@shared/constants';
 import { AddUploadEntryCommand } from './add-upload-entry.command';
 import { MakeUploadEntryCommand } from './make-upload-entry.command';
 import { FileParseException } from '@shared/exceptions/file-parse-issue.exception';
@@ -55,6 +56,10 @@ export class MakeUploadEntry {
     selectedSheetName,
     maxRecords,
   }: MakeUploadEntryCommand) {
+    // one template read serves both the existence check and the excel date format
+    const template = await this.templateRepository.findOne({ _id: templateId }, 'expectedDateFormat');
+    if (!template) throw new BadRequestException(`${templateId} ${APIMessages.INVALID_TEMPLATE_ID_CODE_SUFFIX}`);
+
     const csvFileService = new CSVFileService2();
     let fileOriginalName: string | undefined, csvFile: string | Express.Multer.File | undefined;
     if (file) {
@@ -66,7 +71,6 @@ export class MakeUploadEntry {
         file.mimetype === FileMimeTypesEnum.EXCELM
       ) {
         try {
-          const template = await this.templateRepository.findOne({ _id: templateId }, 'expectedDateFormat');
           const fileService = new ExcelFileService();
           const opts = await fileService.getExcelRowsColumnsCount(file, selectedSheetName);
 
@@ -102,16 +106,6 @@ export class MakeUploadEntry {
       }
     }
 
-    const columns = await this.columnRepository.find(
-      {
-        _templateId: templateId,
-      },
-      // eslint-disable-next-line max-len
-      'name key isRequired isUnique isFrozen selectValues dateFormats defaultValue type regex sequence allowMultiSelect alternateKeys delimiter description validations',
-      {
-        sort: 'sequence',
-      }
-    );
     const parsedImageSchema = imageSchema ? JSON.parse(imageSchema) : undefined;
     let parsedSchema: ISchemaItem[], combinedSchema: string, customRecordFormat: string, customChunkFormat: string;
     try {
@@ -155,6 +149,17 @@ export class MakeUploadEntry {
         }
       }
     } else {
+      // template columns are needed only when no schema is passed
+      const columns = await this.columnRepository.find(
+        {
+          _templateId: templateId,
+        },
+        // eslint-disable-next-line max-len
+        'name key isRequired isUnique isFrozen selectValues dateFormats defaultValue type regex sequence allowMultiSelect alternateKeys delimiter description validations maxImageSize',
+        {
+          sort: 'sequence',
+        }
+      );
       const formattedColumns = columns.map((columnItem) => ({
         ...columnItem,
         selectValues: parsedImageSchema?.[columnItem.key] || columnItem.selectValues || [],
@@ -186,14 +191,7 @@ export class MakeUploadEntry {
       fileHeadings = (JSON.parse(combinedSchema) as Array<ITemplateSchemaItem>).map((item) => item.key);
     }
 
-    await this.templateRepository.findOneAndUpdate(
-      { _id: templateId },
-      {
-        $inc: {
-          totalImports: 1,
-        },
-      }
-    );
+    await this.templateRepository.update({ _id: templateId }, { $inc: { totalImports: 1 } });
 
     return this.addUploadEntry({
       extra,

@@ -1,10 +1,11 @@
-import JSZip from 'jszip';
+// type only: the JSZip code stays in the lazily loaded image upload step
+import type JSZip from 'jszip';
 import { useMutation } from '@tanstack/react-query';
 
 import { variables } from '@config';
 import { useAPIState } from '@store/api.context';
 import { useAppState } from '@store/app.context';
-import { buildFullFileUrl, downloadFileFromURL, getFileNameFromUrl, notifier } from '@util';
+import { downloadFileFromURL, getFileNameFromUrl, notifier } from '@util';
 import { ColumnTypesEnum, FileMimeTypesEnum, IErrorObject, ISchemaItem, ITemplate, downloadFile } from '@impler/shared';
 
 interface UseSampleProps {
@@ -20,9 +21,8 @@ export function useSample({ onDownloadComplete }: UseSampleProps) {
     [string, string]
   >(['getSignedUrl'], ([fileUrl]) => api.getSignedUrl(getFileNameFromUrl(fileUrl)), {
     onSuccess(signedUrl, queryVariables) {
-      const fullFileUrl = buildFullFileUrl(signedUrl, queryVariables, variables.baseIndex);
-
-      downloadFileFromURL(fullFileUrl, queryVariables[variables.firstIndex]);
+      // the API signs the file's own key, so the signed URL is already complete (appending the path broke the signature)
+      downloadFileFromURL(signedUrl, queryVariables[variables.firstIndex]);
     },
     onError(error: IErrorObject) {
       notifier.showError({ title: error.error, message: error.message });
@@ -60,7 +60,9 @@ export function useSample({ onDownloadComplete }: UseSampleProps) {
     let parsedSchema: ISchemaItem[] | undefined = undefined;
     try {
       if (schema) parsedSchema = JSON.parse(schema);
-    } catch (error) {}
+    } catch (error) {
+      console.error('Unable to parse the schema', error);
+    }
 
     let isMultiSelect = template.sampleFileUrl?.endsWith('xlsm');
     if (Array.isArray(parsedSchema)) {

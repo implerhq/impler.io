@@ -12,13 +12,12 @@ import {
   Put,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 
 import { UploadEntity } from '@impler/dal';
 import { ACCESS_KEY_NAME, IJwtPayload, IntegrationEnum } from '@impler/shared';
-import { JwtAuthGuard } from '@shared/framework/auth.guard';
+import { NoFinanceAccess } from '@shared/framework/project-access.decorator';
 import { ValidateMongoId } from '@shared/validations/valid-mongo-id.validation';
 import { DocumentNotFoundException } from '@shared/exceptions/document-not-found.exception';
 
@@ -71,7 +70,7 @@ import { ValidImportFile } from '@shared/validations/valid-import-file.validatio
 @Controller('/template')
 @ApiTags('Template')
 @ApiSecurity(ACCESS_KEY_NAME)
-@UseGuards(JwtAuthGuard)
+@NoFinanceAccess()
 export class TemplateController {
   constructor(
     private getUploads: GetUploads,
@@ -119,8 +118,8 @@ export class TemplateController {
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file'))
   async getSchemaRoute(
+    // kept for its side effect: UserSession rejects a request without a valid auth cookie
     @UserSession() user: IJwtPayload,
-    @Res({ passthrough: true }) res: Response,
     @UploadedFile('file', ValidImportFile) file: Express.Multer.File
   ) {
     return this.getImportFileSchema.exec({ file });
@@ -143,7 +142,7 @@ export class TemplateController {
       images,
       _templateId,
     });
-    res.header(`Content-disposition', 'attachment; filename=sample.${ext}`);
+    res.header('Content-disposition', `attachment; filename=sample.${ext}`);
     res.type(type);
 
     return res.send(file);
@@ -156,7 +155,7 @@ export class TemplateController {
   @ApiOkResponse({
     type: [ColumnResponseDto],
   })
-  async getColumns(@Param('templateId') _templateId: string): Promise<ColumnResponseDto[]> {
+  async getColumns(@Param('templateId', ValidateMongoId) _templateId: string): Promise<ColumnResponseDto[]> {
     return this.getTemplateColumns.execute(_templateId);
   }
 
@@ -181,14 +180,15 @@ export class TemplateController {
       })
     );
     if (body.columns) {
-      await this.updateTemplateColumns.execute(
-        body.columns.map((columnData) => ({
+      await this.updateTemplateColumns.execute({
+        userColumns: body.columns.map((columnData) => ({
           _templateId: template._id,
           ...columnData,
         })),
-        template._id,
-        user.email
-      );
+        _templateId: template._id,
+        email: user.email,
+        template,
+      });
     }
 
     return template;
@@ -244,14 +244,14 @@ export class TemplateController {
     @Param('templateId', ValidateMongoId) _templateId: string,
     @Body(new ParseArrayPipe({ items: ColumnRequestDto, stopAtFirstError: false })) body: ColumnRequestDto[]
   ): Promise<ColumnResponseDto[]> {
-    return this.updateTemplateColumns.execute(
-      body.map((columnData) => ({
+    return this.updateTemplateColumns.execute({
+      userColumns: body.map((columnData) => ({
         _templateId,
         ...columnData,
       })),
       _templateId,
-      user.email
-    );
+      email: user.email,
+    });
   }
 
   @Put(':templateId/map-bubble-io-columns')
@@ -347,7 +347,7 @@ export class TemplateController {
     @Param('templateId', ValidateMongoId) templateId: string,
     @Body() body: UpdateCustomizationRequestDto
   ) {
-    return this.updateCustomization.execute(templateId, body);
+    return this.updateCustomization.execute({ _templateId: templateId, data: body });
   }
 
   @Put(':templateId/customizations/sync')

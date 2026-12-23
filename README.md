@@ -27,7 +27,7 @@
   </a>
 </p>
 
-<h1 align="center">Readymade and scalable data import experience for developers👩‍💻</h1>
+<h1 align="center">Readymade and scalable data import experience for developers</h1>
 <div align="center">Simple and intuitive way to onboard users data via guided import widget</div>
 
 <br />
@@ -46,39 +46,38 @@
   </p>
 </div>
 
-## 🤔 Why Impler?
+## Why Impler?
 
-Impler provides embeddable, scalable, and readymade data import experience in products. With Impler you don't need to worry about building and managing complex architecture for importing customers' data. Just integrate impler with few easy steps and the data import experience will be ready in just a few minutes.
+Impler provides an embeddable, scalable and ready-made data import experience for your product. You do not need to build and maintain your own pipeline for importing customer data: integrate Impler in a few steps and the import experience is ready in minutes.
 
-## ✨ Features
+## Features
 
-- 🕸️ Guided and responsive data import widget
-- ☠️ Static and Dynamic validations to validate all kinds of data
-- 📔 Auto-generate Excel template along with excel based validations
-- 🧹 Facility to clean the invalid data during import
-- 🪝 Webhook support to send imported data to the application
-- 💪 Ability to provide default and dynamic schema
-- 🧪 Event hooks to react according to widget status
-- 🤸‍♂️ Facility to format data application receives
-- 👨‍💻 Guided and driven by community
+- Guided, responsive import widget for CSV and Excel files, plus direct data entry
+- Static and dynamic validations: required, unique, unique combinations, range, length, digits, regex, dates and select lists
+- Auto-generated Excel templates with Excel-side validations and column descriptions
+- Review step to fix or delete invalid rows before the import completes
+- Delivery to webhooks, Bubble.io or your frontend, with a configurable output format
+- Default and dynamic schemas, custom validation code and event hooks for the widget lifecycle
+- Image columns with a configurable maximum image size
+- Scheduled imports from RSS/XML feeds
 
-## 🚀 Getting Started
+## Getting Started
 
 The best way to explore the possibilities of the platform is by creating your Import. Head over to [web portal](https://web.impler.io) and setup your account.
 
 After setting up your account, you can create an import and add columns to it. Once columns are added you're ready to import data.
 
 There are two ways:
-1. Click on `Import` button to open the import widget from the web portal
-2. Embed import widget import widget into your application
+1. Click the `Import` button to open the import widget from the web portal.
+2. Embed the import widget into your application.
 
-To integrate impler into your reactjs application, you need to install the package:
+To integrate Impler into a React application, install the package:
 
 ```bash
 npm install @impler/react
 ```
 
-Add script in your app before closing body tag
+Add the embed script to your app before the closing `body` tag:
 ```html
 <script type="text/javascript" src="https://embed.impler.io/embed.umd.min.js" async></script>
 ```
@@ -97,37 +96,71 @@ const { showWidget, isImplerInitiated } = useImpler({
 </button>
 ```
 
-## 🏁 Contributing
+## Running Impler Locally
 
-Contributions are what makes the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+Requirements: Node.js v20.13.1, pnpm 8.9.0, MongoDB, RabbitMQ and S3-compatible storage (MinIO, LocalStack or AWS S3).
 
-Here are a few ways:
-- Help with open issues or create your own
-- Share your thoughts and suggestions with us over [discord](https://discord.impler.io)
-- Help create tutorials and blog posts
-- Request a feature by opening an issue with the tag `enhancement`
-- Report a bug by providing steps to reproduce
+```bash
+pnpm install
+pnpm setup:project
+docker compose -f docker/dependencies.compose.yml up -d   # MongoDB, RabbitMQ and MinIO
 
-If you have something in mind that would make it better, please fork the repo and create a pull request. Every hand is appreciated!
+pnpm start:api
+pnpm start:queue-manager
+pnpm start:web       # http://localhost:4200
+pnpm start:widget
+pnpm start:embed
+```
 
-## 💻 Need Help?
+See the [Contribution Guidelines](https://github.com/implerhq/impler.io/blob/next/CONTRIBUTING.md) for the full setup.
 
-We are more than happy to help you. If you are getting any errors or facing problems while working on this project, join our [discord server](https://discord.impler.io) and ask for help. We are open to discussing anything related to the project.
+## Self-Hosting
 
-## ⚡ Immediate working space with Gitpod
+`docker/docker-compose.yml` runs the API, queue manager, web portal, widget, embed script, MongoDB, RabbitMQ and MinIO. Before going to production:
+
+- set a long random `JWT_SECRET` and your own MongoDB, RabbitMQ and storage credentials;
+- serve the web portal, API, widget and embed script over HTTPS and set `COOKIE_DOMAIN` to your root domain;
+- allow the widget origin in the storage bucket's CORS rules so the widget can download sample files.
+
+## Testing
+
+All features and bug fixes must be tested. Unit tests use Mocha and Chai:
+
+```bash
+pnpm test:api
+```
+
+Code style is enforced with ESLint and Prettier through the pre-commit hook.
+
+## Contributing
+
+Contributions are welcome. You can:
+
+- help with open issues or create your own;
+- share ideas and feedback on [Discord](https://discord.impler.io);
+- write tutorials and blog posts;
+- request a feature by opening an issue with the `enhancement` label;
+- report a bug with the steps to reproduce it.
+
+To propose a change, fork the repository and open a pull request.
+
+## Need Help?
+
+If you run into errors or have questions, join our [Discord server](https://discord.impler.io) and ask the team.
+
+## Workspace with Gitpod
 
 [![Open in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#https://github.com/implerhq/impler.io)
 
-## 🔗 Quick Links
+## Quick Links
 
-🏡 [Home page](https://impler.io?utm_source=github) <br />
-🏗️ [Contribution Guidelines](https://github.com/implerhq/impler.io/blob/next/CONTRIBUTING.md) <br />
-💻 [Run Impler Locally](https://docs.impler.io/community/run-impler-locally)
+- [Home page](https://impler.io?utm_source=github)
+- [Documentation](https://docs.impler.io)
+- [Contribution Guidelines](https://github.com/implerhq/impler.io/blob/next/CONTRIBUTING.md)
+- [Run Impler Locally](https://docs.impler.io/community/run-impler-locally)
 
-## 🛡️ License
+## License
 
-Impler is licensed under the MIT License - see the [LICENSE](https://github.com/implerhq/impler.io/blob/next/LICENSE) file for details.
+Impler is licensed under the MIT License. See the [LICENSE](https://github.com/implerhq/impler.io/blob/next/LICENSE) file for details.
 
-## 🎖️ Thank you
-
-The beauty of open-source software is enhanced through collaborative efforts. Don't forget to give the project a star :star:! Thanks again!
+If Impler is useful to you, please consider giving the project a star.

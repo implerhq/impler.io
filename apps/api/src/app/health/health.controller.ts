@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { DalService } from '@impler/dal';
-import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
+import { HealthCheck, HealthCheckError, HealthCheckService } from '@nestjs/terminus';
 import { version } from '../../../package.json';
 import { Defaults } from '@impler/shared';
 import { StorageService } from '@impler/services';
@@ -22,9 +22,13 @@ export class HealthController {
   healthCheck() {
     return this.healthCheckService.check([
       () => {
+        const isDbUp = this.dalService.connection.readyState === Defaults.READY_STATE;
+        // Without the database the API cannot serve anything, so report 503; the others stay informational.
+        if (!isDbUp) throw new HealthCheckError('Database is down', { db: { status: 'down' } });
+
         return {
           db: {
-            status: this.dalService.connection.readyState === Defaults.READY_STATE ? 'up' : 'down',
+            status: 'up',
           },
           storage: {
             status: this.storageService.isConnected() ? 'up' : 'down',

@@ -1,5 +1,7 @@
 import getConfig from 'next/config';
-import { API_KEYS, VARIABLES } from '@config';
+import { notify } from '@libs/notify';
+import { track } from '@libs/amplitude';
+import { API_ERROR_TYPES, API_KEYS, ERROR_MESSAGES, NOTIFICATION_KEYS, ROUTES, VARIABLES } from '@config';
 
 interface Route {
   url: (...rest: string[]) => string;
@@ -323,26 +325,119 @@ export async function commonApi<T>(
   try {
     const route = routes[key];
     let url = (baseUrl || publicRuntimeConfig.NEXT_PUBLIC_API_BASE_URL) + route.url(...(parameters || []));
-    url = url + '?' + queryObjToString(query);
+    const queryString = queryObjToString(query);
+    if (queryString) url = url + '?' + queryString;
     const method = route.method;
 
-    const response = await fetch(url, {
-      method,
-      body: body instanceof FormData ? body : JSON.stringify(body),
-      ...(credentials ? { credentials: credentials } : {}),
-      headers: {
-        ...(!(body instanceof FormData) && { 'Content-Type': 'application/json' }),
-        ...(headers ? headers : {}),
-        ...(cookie ? { Cookie: cookie } : {}),
-      },
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method,
+        body: body instanceof FormData ? body : JSON.stringify(body),
+        ...(credentials ? { credentials: credentials } : {}),
+        headers: {
+          ...(!(body instanceof FormData) && { 'Content-Type': 'application/json' }),
+          ...(headers ? headers : {}),
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+      });
+    } catch (fetchError) {
+      // request never reached the server (offline, DNS, CORS)
+      const networkError = { statusCode: null, error: API_ERROR_TYPES.NETWORK_ERROR, message: ERROR_MESSAGES.NETWORK };
+      // same plain { statusCode, message } shape every onError handler reads, as for server errors
+      throw networkError; // eslint-disable-line @typescript-eslint/no-throw-literal
+    }
 
     if (response.status >= VARIABLES.TWO_HUNDREDS && response.status < VARIABLES.THREE_HUNDREDS) {
       return (await handleResponseStatusAndContentType(response)) as T;
     }
 
-    throw await handleResponseStatusAndContentType(response);
+    throw await getErrorObject(response);
   } catch (error) {
     throw error;
   }
+}
+
+// builds a clean { statusCode, error, message } object from a failed response
+async function getErrorObject(response: Response) {
+  let data: any = null;
+  try {
+    data = await handleResponseStatusAndContentType(response);
+  } catch (parseError) {
+    data = null;
+  }
+
+  if (data && typeof data === 'object' && !(data instanceof ArrayBuffer)) {
+    let message = ERROR_MESSAGES.GENERIC;
+    if (Array.isArray(data.message)) message = data.message.join(', ') || ERROR_MESSAGES.GENERIC;
+    else if (typeof data.message === 'string' && data.message) message = data.message;
+
+    return {
+      ...data,
+      ...(Array.isArray(data.message) && { messages: data.message }),
+      statusCode: data.statusCode ?? response.status,
+      message,
+    };
+  }
+
+  return {
+    statusCode: response.status,
+    error: response.statusText || ERROR_MESSAGES.TITLE,
+    message: typeof data === 'string' && data.trim() ? data : ERROR_MESSAGES.SERVER_NOT_RESPONDING,
+  };
+}
+
+// handles network, 401 and 403 errors the same way everywhere, returns true when handled
+export function handleCommonApiError(err: any, handleForbidden = true): boolean {
+  if (!err) return false;
+  const isClient = typeof window !== 'undefined';
+
+  if (err.error === API_ERROR_TYPES.NETWORK_ERROR || err.message === 'Failed to fetch') {
+    track({ name: 'ERROR', properties: { message: ERROR_MESSAGES.NETWORK } });
+    if (isClient)
+      notify(NOTIFICATION_KEYS.ERROR_OCCURED, { title: ERROR_MESSAGES.TITLE, message: ERROR_MESSAGES.NETWORK });
+
+    return true;
+  }
+  if (err.statusCode === 401) {
+    if (isClient) {
+      const path = window.location.pathname;
+      const isApplicationPath =
+        ![ROUTES.SIGNIN, ROUTES.SIGNUP, ROUTES.REQUEST_FORGOT_PASSWORD].includes(path) &&
+        !path.startsWith(ROUTES.RESET_PASSWORD) &&
+        !path.startsWith('/auth/invitation');
+      commonApi(API_KEYS.LOGOUT as any, {})
+        .then(() => {
+          track({ name: 'LOGOUT', properties: {} });
+          if (isApplicationPath) window.location.href = ROUTES.SIGNIN;
+
+          return true;
+        })
+        // logout is best effort; the session is already invalid
+        .catch((logoutError) => console.error('Logout after 401 failed', logoutError?.message));
+    }
+
+    return true;
+  }
+  if (handleForbidden && err.statusCode === 403) {
+    if (isClient)
+      notify(NOTIFICATION_KEYS.ERROR_OCCURED, { title: ERROR_MESSAGES.TITLE, message: ERROR_MESSAGES.NO_PERMISSION });
+
+    return true;
+  }
+
+  return false;
+}
+
+export const PROJECT_NOT_READY_ERROR = {
+  statusCode: null,
+  error: ERROR_MESSAGES.TITLE,
+  message: ERROR_MESSAGES.PROJECT_NOT_READY,
+};
+
+// mutation onError helper: common errors are handled centrally, the rest show a clean notification
+export function notifyApiError(err: any, fallbackMessage: string = ERROR_MESSAGES.GENERIC) {
+  if (handleCommonApiError(err)) return;
+  const message = typeof err?.message === 'string' && err.message ? err.message : fallbackMessage;
+  notify(NOTIFICATION_KEYS.ERROR_OCCURED, { title: ERROR_MESSAGES.TITLE, message });
 }

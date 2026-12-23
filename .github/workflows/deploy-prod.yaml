@@ -6,15 +6,21 @@ on:
       - main
 
 jobs:
+  # Images and npm packages are published only after the tests pass.
+  test_api:
+    uses: ./.github/workflows/reusable-api-e2e.yml
+
   build_api:
+    needs: test_api
     permissions:
       contents: read
-      packages: write 
+      packages: write
       deployments: write
     uses: ./.github/workflows/build-api.yml
     secrets: inherit
 
   build_embed:
+    needs: test_api
     permissions:
       contents: read
       packages: write
@@ -23,6 +29,7 @@ jobs:
     secrets: inherit
 
   build_queuemanager:
+    needs: test_api
     permissions:
       contents: read
       packages: write
@@ -31,6 +38,7 @@ jobs:
     secrets: inherit
 
   build_web:
+    needs: test_api
     permissions:
       contents: read
       packages: write
@@ -39,6 +47,7 @@ jobs:
     secrets: inherit
 
   build_widget:
+    needs: test_api
     permissions:
       contents: read
       packages: write

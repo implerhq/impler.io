@@ -1,4 +1,4 @@
-import { port, str, url, ValidatorSpec } from 'envalid';
+import { bool, port, str, url, ValidatorSpec } from 'envalid';
 import * as envalid from 'envalid';
 import { ENVTypesEnum } from '@impler/shared';
 
@@ -30,6 +30,8 @@ const validators: { [K in keyof any]: ValidatorSpec<any[K]> } = {
   GITHUB_OAUTH_CLIENT_ID: str(),
   GITHUB_OAUTH_CLIENT_SECRET: str(),
   GITHUB_OAUTH_REDIRECT: str(),
+  // optional: 'true' blocks new sign-ups on a self-hosted server
+  DISABLE_USER_REGISTRATION: bool({ default: false }),
 };
 
 export function validateEnv() {

@@ -18,7 +18,7 @@ export const useUploadInfo = ({ onNext, enabled = true }: IUseUploadInfoProps) =
     IUpload,
     [string]
   >([`getUpload:${uploadInfo._id}`], () => api.getUpload(uploadInfo._id), {
-    enabled,
+    enabled: enabled && !!uploadInfo?._id,
     onSuccess(data) {
       onNext?.(data);
       setUploadInfo(data);

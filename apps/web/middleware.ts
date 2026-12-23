@@ -6,7 +6,16 @@ import type { NextRequest } from 'next/server';
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const cookie = request.cookies.get(CONSTANTS.AUTH_COOKIE_NAME);
-  if (!cookie) {
+  let profileData: IProfileData | null = null;
+  if (cookie) {
+    try {
+      profileData = jwtDecode<IProfileData>(cookie.value.split(' ')[1] as string);
+    } catch (error) {
+      // a malformed cookie is treated like no cookie
+      profileData = null;
+    }
+  }
+  if (!cookie || !profileData) {
     if (
       ![ROUTES.SIGNIN, ROUTES.SIGNUP, ROUTES.REQUEST_FORGOT_PASSWORD].includes(path) &&
       !path.startsWith(ROUTES.RESET_PASSWORD) &&
@@ -15,8 +24,6 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(ROUTES.SIGNIN, request.url));
     } else return;
   }
-  const token = cookie?.value.split(' ')[1];
-  const profileData = jwtDecode<IProfileData>(token as unknown as string);
 
   if (!profileData.isEmailVerified)
     if (path !== ROUTES.OTP_VERIFY) return NextResponse.redirect(new URL(ROUTES.OTP_VERIFY, request.url));
@@ -27,7 +34,6 @@ export function middleware(request: NextRequest) {
   else if ([ROUTES.SIGNIN, ROUTES.OTP_VERIFY, ROUTES.SIGNUP_ONBOARDING, ROUTES.SIGNUP].includes(path))
     return NextResponse.redirect(new URL(ROUTES.HOME, request.url));
   else if (path == ROUTES.SIGNUP && !cookie) return NextResponse.redirect(new URL(ROUTES.SIGNUP, request.url));
-  // else if (path !== ROUTES.HOME)
 }
 
 // Configuration for matching paths

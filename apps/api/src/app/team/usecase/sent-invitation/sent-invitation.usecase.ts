@@ -6,9 +6,9 @@ export class SentInvitations {
   constructor(private projectInvitationRepository: ProjectInvitationRepository) {}
 
   async exec({ email, projectId }: { email: string; projectId: string }) {
-    const invitations = await this.projectInvitationRepository.find({
-      invitedBy: email,
-      _projectId: projectId,
+    // Newest first; invitations sent together share createdAt, so _id keeps their order stable
+    const invitations = await this.projectInvitationRepository.find({ invitedBy: email, _projectId: projectId }, '', {
+      sort: { createdAt: -1, _id: -1 },
     });
 
     const sentInvitations = invitations.map((sentInvitation) => {

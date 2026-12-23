@@ -4,7 +4,7 @@ import { ValidateFunction } from 'ajv';
 import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common';
 
 import { ValidationTypesEnum } from '@impler/client';
-import { UploadRepository, ValidatorRepository, DalService, TemplateEntity } from '@impler/dal';
+import { UploadRepository, ValidatorRepository, DalService, UploadEntity, TemplateRepository } from '@impler/dal';
 import {
   EMAIL_SUBJECT,
   ColumnTypesEnum,
@@ -43,31 +43,27 @@ interface IBatchItem {
 
 @Injectable()
 export class DoReReview extends BaseReview {
-  private _modal: Model<any>;
-
+  // the records model is resolved per call from uploadId: this usecase is a singleton shared by parallel requests
   constructor(
     private dalService: DalService,
     private emailService: EmailService,
     private uploadRepository: UploadRepository,
+    private templateRepository: TemplateRepository,
     private validatorRepository: ValidatorRepository
   ) {
     super();
   }
 
-  async execute(_uploadId: string) {
-    this._modal = this.dalService.getRecordCollection(_uploadId);
-
-    const uploadInfo = await this.uploadRepository.getUploadWithTemplate(_uploadId, ['name']);
+  // uploadInfo is the upload the controller already read, so uploads is not read again here
+  async execute({ _uploadId, uploadInfo }: { _uploadId: string; uploadInfo: UploadEntity }) {
     if (!uploadInfo) {
       throw new BadRequestException(APIMessages.UPLOAD_NOT_FOUND);
     }
-    const userEmail = await this.uploadRepository.getUserEmailFromUploadId(_uploadId);
+    const template = await this.templateRepository.findById(uploadInfo._templateId, 'name _projectId');
     const dateFormats: Record<string, string[]> = {};
     const uniqueItems: Record<string, Set<any>> = {};
     const uniqueColumnKeysCombinationMap = new Map<string, Set<string>>();
-    const validations = await this.validatorRepository.findOne({
-      _templateId: (uploadInfo._templateId as unknown as TemplateEntity)._id,
-    });
+    const validations = await this.validatorRepository.findOne({ _templateId: template?._id }, 'onBatchInitialize');
 
     const columns = JSON.parse(uploadInfo.customSchema) as ITemplateSchemaItem[];
     const uniqueFieldsSet = new Set(columns.filter((column) => column.isUnique).map((column) => column.key));
@@ -95,7 +91,6 @@ export class DoReReview extends BaseReview {
       }
     });
     const uniqueFields = [...uniqueFieldsSet];
-    const uniqueFieldData = uniqueFields.length ? await this.dalService.getFieldData(_uploadId, uniqueFields) : [];
 
     const uniqueCombinations = {};
     const schema = this.buildAJVSchema({
@@ -112,40 +107,11 @@ export class DoReReview extends BaseReview {
     const ajv = this.getAjvValidator(dateFormats, uniqueItems, uniqueCombinations);
     const validator = ajv.compile(schema);
 
-    uniqueFieldData.forEach((item) => {
-      uniqueFields.forEach((field) => {
-        if (!uniqueItems[field]) uniqueItems[field] = new Set();
-        uniqueItems[field].add(item.record[field]);
-      });
+    uniqueFields.forEach((field) => {
+      if (!uniqueItems[field]) uniqueItems[field] = new Set();
     });
-    const bulkOperations = [];
-    for (const key of Object.keys(uniqueItems)) {
-      const itemsArray = Array.from(uniqueItems[key]);
-      // Iterate over each value in unique field
-      for (const item of itemsArray) {
-        // update first occurance of data
-        bulkOperations.push({
-          updateOne: {
-            filter: { [`record.${key}`]: item },
-            update: { $set: { [`updated.${key}`]: true } },
-          },
-        });
-        // update second occurance of data for validity
-        bulkOperations.push({
-          updateOne: {
-            filter: {
-              [`record.${key}`]: item,
-              $or: [{ [`updated.${key}`]: false }, { [`updated.${key}`]: { $exists: false } }],
-            },
-            update: { $set: { [`updated.${key}`]: true } },
-          },
-        });
-      }
-      uniqueItems[key].clear();
-    }
-    await this._modal.bulkWrite(bulkOperations, {
-      ordered: false,
-    });
+    // Unique fields are marked while records are read once below, instead of a read plus two updateOne per value
+    const uniqueKeys = Object.keys(uniqueItems);
     let result: ISaveResults = {
       uploadId: _uploadId,
       totalRecords: uploadInfo.totalRecords || 0,
@@ -157,20 +123,22 @@ export class DoReReview extends BaseReview {
       result = await this.batchValidate({
         result,
         validator,
-        userEmail,
+        uniqueKeys,
         dateFormats,
         uniqueCombinations,
         uploadId: _uploadId,
         validationErrorMessages,
         extra: uploadInfo.extra,
         multiSelectColumnHeadings,
+        _projectId: template?._projectId,
         onBatchInitialize: validations.onBatchInitialize,
-        name: (uploadInfo._templateId as unknown as TemplateEntity).name,
+        name: template?.name,
       });
     } else {
       result = await this.normalValidate({
         uploadId: _uploadId,
         validator,
+        uniqueKeys,
         dateFormats,
         result,
         uniqueCombinations,
@@ -203,16 +171,50 @@ export class DoReReview extends BaseReview {
       { ...record.record }
     );
   }
+  // Records are read once. Without unique fields only the updated ones are streamed, as before.
+  private async getRecordsToReview(uploadId: string, uniqueKeys: string[]): Promise<AsyncIterable<any> | any[]> {
+    const recordsModal = this.dalService.getRecordCollection(uploadId);
+    if (!uniqueKeys.length)
+      return recordsModal.find({ updated: { $ne: {}, $exists: true } }, 'index isValid record updated').cursor();
+
+    const records = await recordsModal.find({}, 'index isValid record updated').lean();
+    this.markUniqueRows({ records, uniqueKeys });
+
+    return records.filter((record) => Object.keys(record?.updated || {}).length);
+  }
+
+  // For each value in a not yet updated row: mark its first row, then the next one not marked (missing value = null)
+  private markUniqueRows({ records, uniqueKeys }: { records: any[]; uniqueKeys: string[] }) {
+    const getValue = (record: any, key: string) => record?.record?.[key] ?? null;
+    const notUpdatedRecords = records.filter((record) => !record?.updated || !Object.keys(record.updated).length);
+
+    uniqueKeys.forEach((key) => {
+      const valuesToMark = new Set(notUpdatedRecords.map((record) => getValue(record, key)));
+      const secondMarkedByValue = new Map<unknown, boolean>();
+      records.forEach((record) => {
+        const value = getValue(record, key);
+        if (!valuesToMark.has(value)) return;
+        const secondMarked = secondMarkedByValue.get(value);
+        if (secondMarked === undefined) secondMarkedByValue.set(value, false);
+        else if (secondMarked || record?.updated?.[key] === true) return;
+        else secondMarkedByValue.set(value, true);
+        record.updated = { ...(record?.updated || {}), [key]: true };
+      });
+    });
+  }
+
   private async normalValidate({
     result,
     uploadId,
     validator,
+    uniqueKeys,
     dateFormats,
     uniqueCombinations,
     validationErrorMessages,
     multiSelectColumnHeadings,
   }: {
     uploadId: string;
+    uniqueKeys: string[];
     result: ISaveResults;
     validator: ValidateFunction;
     dateFormats: Record<string, string[]>;
@@ -228,7 +230,7 @@ export class DoReReview extends BaseReview {
       invalidRecords: result.invalidRecords || 0,
     };
 
-    for await (const record of this._modal.find({ updated: { $ne: {}, $exists: true } })) {
+    for await (const record of await this.getRecordsToReview(uploadId, uniqueKeys)) {
       const checkRecord: Record<string, unknown> = this.formatRecord({ record, multiSelectColumnHeadings });
       const validationResult = this.validateRecord({
         validator,
@@ -251,7 +253,7 @@ export class DoReReview extends BaseReview {
       bulkOp.push({ updateOne: { filter: { index: record.index }, update: { $set: validationResult } } });
     }
     if (response.totalRecords > 0) {
-      await this._modal.bulkWrite(bulkOp, {
+      await this.dalService.getRecordCollection(uploadId).bulkWrite(bulkOp, {
         ordered: false,
       });
     }
@@ -259,7 +261,7 @@ export class DoReReview extends BaseReview {
     return response;
   }
 
-  getStreams() {
+  getStreams({ recordsModal }: { recordsModal: Model<any> }) {
     const bulkOp = [];
     const dataStream = new Writable({
       objectMode: true,
@@ -282,7 +284,7 @@ export class DoReReview extends BaseReview {
       },
       final: async (callback) => {
         try {
-          await this._modal.bulkWrite(bulkOp, {
+          await recordsModal.bulkWrite(bulkOp, {
             ordered: false,
           });
         } catch (error) {
@@ -303,7 +305,8 @@ export class DoReReview extends BaseReview {
     result,
     uploadId,
     validator,
-    userEmail,
+    uniqueKeys,
+    _projectId,
     dateFormats,
     onBatchInitialize,
     uniqueCombinations,
@@ -313,7 +316,8 @@ export class DoReReview extends BaseReview {
     extra: any;
     name: string;
     uploadId: string;
-    userEmail: string;
+    uniqueKeys: string[];
+    _projectId: string;
     result: ISaveResults;
     onBatchInitialize: string;
     validator: ValidateFunction;
@@ -322,12 +326,13 @@ export class DoReReview extends BaseReview {
     validationErrorMessages: ValidationErrorMessages;
     multiSelectColumnHeadings: Record<string, string>;
   }) {
-    const { dataStream } = this.getStreams();
+    const { dataStream } = this.getStreams({ recordsModal: this.dalService.getRecordCollection(uploadId) });
     const { batches } = await this.prepareBatches({
       extra,
       result,
       uploadId,
       validator,
+      uniqueKeys,
       dateFormats,
       uniqueCombinations,
       validationErrorMessages,
@@ -367,6 +372,10 @@ export class DoReReview extends BaseReview {
       },
     });
 
+    // The owner's email is needed only to report validation code errors
+    const userEmail = errorEmailContents.length
+      ? await this.uploadRepository.getUserEmailFromProjectId(_projectId)
+      : '';
     for (const errorEmailContent of errorEmailContents) {
       await this.emailService.sendEmail({
         from: process.env.ALERT_EMAIL_FROM,
@@ -389,6 +398,7 @@ export class DoReReview extends BaseReview {
     result,
     uploadId,
     validator,
+    uniqueKeys,
     dateFormats,
     uniqueCombinations,
     validationErrorMessages,
@@ -396,6 +406,7 @@ export class DoReReview extends BaseReview {
   }: {
     extra: any;
     uploadId: string;
+    uniqueKeys: string[];
     result: ISaveResults;
     validator: ValidateFunction;
     dateFormats: Record<string, string[]>;
@@ -406,12 +417,8 @@ export class DoReReview extends BaseReview {
     let batchCount = 1;
     const batches: IBatchItem[] = [];
     const batchRecords: IDataItem[] = [];
-    if (!this._modal) {
-      console.log(`Modal not found for upload ${uploadId}`, this._modal);
-      this._modal = this.dalService.getRecordCollection(uploadId);
-    }
 
-    for await (const record of this._modal.find({ updated: { $ne: {}, $exists: true } })) {
+    for await (const record of await this.getRecordsToReview(uploadId, uniqueKeys)) {
       if (record.isValid) result.validRecords--;
       else result.invalidRecords--;
       const checkRecord: Record<string, unknown> = this.formatRecord({ record, multiSelectColumnHeadings });

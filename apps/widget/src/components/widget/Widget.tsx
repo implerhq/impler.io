@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, useRef } from 'react';
+import { LoadingOverlay } from '@mantine/core';
 
 import { Modal } from '@ui/Modal';
 import { variables } from '@config';
@@ -16,20 +17,22 @@ import { FlowsEnum, PhasesEnum, PromptModalTypesEnum } from '@types';
 import { Phase0 } from './Phases/Phase0';
 import { Phase1 } from './Phases/Phase1';
 import { Phase2 } from './Phases/Phase2';
-import { Phase3 } from './Phases/Phase3';
 import { Phase4 } from './Phases/Phase4';
-import { ImageUpload } from './Phases/ImageImport';
 import { SelectHeader } from './Phases/SelectHeader';
-import { DataGrid } from './Phases/DirectEntryImport';
 import { AutoImportPhase1 } from './Phases/AutoImport/AutoImportPhase1';
 import { AutoImportPhase2 } from './Phases/AutoImport/AutoImportPhase2';
 import { AutoImportPhase3 } from './Phases/AutoImport/AutoImportPhase3';
 import { AutoImportPhase4 } from './Phases/AutoImport/AutoImportPhase4';
 
+// The review grid and direct entry carry Handsontable and image upload carries JSZip; load them only when reached
+const Phase3 = lazy(() => import('./Phases/Phase3').then((module) => ({ default: module.Phase3 })));
+const DataGrid = lazy(() => import('./Phases/DirectEntryImport').then((module) => ({ default: module.DataGrid })));
+const ImageUpload = lazy(() => import('./Phases/ImageImport').then((module) => ({ default: module.ImageUpload })));
+
 export function Widget() {
   const defaultDataCount = 0;
   const { hasImageUpload } = useTemplates();
-  const { terminateUpload, phase, setPhase } = useWidget();
+  const { terminateUpload, resetToStart, phase, setPhase } = useWidget();
   const [dataCount, setDataCount] = useState<number>(defaultDataCount);
   const [promptContinueAction, setPromptContinueAction] = useState<PromptModalTypesEnum>();
   // Add state to track RSS parsing status
@@ -68,7 +71,9 @@ export function Widget() {
       disconnectSocketRef.current();
     }
 
-    terminateUpload();
+    // without an upload id there is nothing to terminate on the server
+    if (uploadInfo?._id) terminateUpload();
+    else resetToStart();
 
     setPromptContinueAction(undefined);
     if (uploadInfo._id) ParentWindow.UploadTerminated({ uploadId: uploadInfo._id });
@@ -239,7 +244,7 @@ export function Widget() {
   return (
     <Modal title={title || importConfig?.title || templateInfo?.name} opened={showWidget} onClose={onClose}>
       <Layout active={phase} onClose={onClose} title={title || importConfig?.title || templateInfo?.name}>
-        {PhaseView[phase]}
+        <Suspense fallback={<LoadingOverlay visible />}>{PhaseView[phase]}</Suspense>
 
         <ConfirmModal
           onCancel={onPromptCancel}

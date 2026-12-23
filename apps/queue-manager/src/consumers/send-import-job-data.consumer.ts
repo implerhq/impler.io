@@ -1,11 +1,14 @@
 import {
+  ColumnEntity,
   ColumnRepository,
+  TemplateEntity,
   TemplateRepository,
   ImportJobHistoryRepository,
+  WebhookDestinationEntity,
   WebhookDestinationRepository,
   WebhookLogEntity,
+  UserJobEntity,
   UserJobRepository,
-  WebhookLogRepository,
 } from '@impler/dal';
 import { PaymentAPIService, StorageService } from '@impler/services';
 import {
@@ -17,6 +20,7 @@ import {
   FileEncodingsEnum,
   ColumnDelimiterEnum,
   UserJobImportStatusEnum,
+  Defaults,
 } from '@impler/shared';
 
 import { publishToQueue } from '../bootstrap';
@@ -27,12 +31,11 @@ const MIN_LIMIT = 0;
 const DEFAULT_PAGE = 1;
 
 export class SendImportJobDataConsumer extends BaseConsumer {
-  private columnRepository: ColumnRepository = new ColumnRepository();
+  public columnRepository: ColumnRepository = new ColumnRepository();
   public userJobRepository: UserJobRepository = new UserJobRepository();
   public templateRepository: TemplateRepository = new TemplateRepository();
   public importJobHistoryRepository: ImportJobHistoryRepository = new ImportJobHistoryRepository();
   public webhookDestinationRepository: WebhookDestinationRepository = new WebhookDestinationRepository();
-  public webhookLogRepository: WebhookLogRepository = new WebhookLogRepository();
   public paymentApiService: PaymentAPIService = getPaymentApiServiceClass();
   public storageService: StorageService = getStorageServiceClass();
 
@@ -168,6 +171,31 @@ export class SendImportJobDataConsumer extends BaseConsumer {
       return null;
     }
 
+    return this.buildCachedData({
+      userJob,
+      columns,
+      templateData,
+      webhookDestination,
+      allDataFilePath,
+      email: userJobEmail,
+    });
+  }
+
+  public buildCachedData({
+    userJob,
+    columns,
+    templateData,
+    webhookDestination,
+    allDataFilePath,
+    email,
+  }: {
+    userJob: UserJobEntity;
+    columns: ColumnEntity[];
+    templateData: TemplateEntity;
+    webhookDestination: WebhookDestinationEntity;
+    allDataFilePath?: string;
+    email?: string;
+  }): SendImportJobCachedData {
     const defaultValueObj = {};
     const multiSelectHeadings = {};
     if (Array.isArray(columns)) {
@@ -179,22 +207,22 @@ export class SendImportJobDataConsumer extends BaseConsumer {
     }
 
     return {
-      page: 1,
+      page: Defaults.ONE,
       allDataFilePath,
-      email: userJobEmail,
+      email,
       multiSelectHeadings,
-      extra: userJob.extra,
-      name: templateData.name,
-      projectId: templateData._projectId,
-      _templateId: userJob._templateId,
-      authHeaderValue: userJob.authHeaderValue,
+      extra: userJob?.extra,
+      name: templateData?.name,
+      projectId: templateData?._projectId,
+      _templateId: userJob?._templateId,
+      authHeaderValue: userJob?.authHeaderValue,
       callbackUrl: webhookDestination?.callbackUrl,
       chunkSize: webhookDestination?.chunkSize,
-      authHeaderName: webhookDestination.authHeaderName,
+      authHeaderName: webhookDestination?.authHeaderName,
       defaultValues: JSON.stringify(defaultValueObj),
-      recordFormat: userJob.customRecordFormat,
-      chunkFormat: userJob.customChunkFormat,
-      isInvalidRecords: userJob.isInvalidRecords,
+      recordFormat: userJob?.customRecordFormat,
+      chunkFormat: userJob?.customChunkFormat,
+      isInvalidRecords: userJob?.isInvalidRecords,
     };
   }
 

@@ -80,6 +80,8 @@ export class ColumnRequestDto {
     description: 'Key of the column',
   })
   @IsString()
+  // RT-4: an empty key was saved through the API (the dashboard already requires it)
+  @IsNotEmpty()
   key: string;
 
   @ApiProperty({

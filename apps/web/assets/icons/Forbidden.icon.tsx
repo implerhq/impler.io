@@ -1,10 +1,12 @@
 import { IconType } from '@types';
+import { IconSizes } from 'config';
 
 export function ForbiddenIcon({ size = 'xl' }: IconType) {
   return (
     <svg
-      height={size}
-      width={size}
+      // RT-10: "xl" is not a valid svg length; map it to pixels like the other icons
+      height={IconSizes[size]}
+      width={IconSizes[size]}
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 24 24"
       fill="none"

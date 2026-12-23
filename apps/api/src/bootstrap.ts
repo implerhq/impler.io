@@ -8,7 +8,8 @@ import * as cookieParser from 'cookie-parser';
 import { SentryFilter } from './app/shared/filters/exception.filter';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { INestApplication, ValidationPipe, Logger } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
+import { AppValidationPipe } from './app/shared/framework/app-validation.pipe';
 
 import { AppModule } from './app.module';
 import { ACCESS_KEY_NAME } from '@impler/shared';
@@ -21,6 +22,8 @@ const extendedBodySizeRoutes = [
   '/v1/upload/:templateId',
   '/v1/common/valid',
   '/v1/template/:templateId/columns',
+  // the review grid saves up to 125 edited rows per request; wide templates pass the default 100kb body limit
+  '/v1/review/:uploadId/records',
 ];
 
 export async function bootstrap(expressApp?): Promise<INestApplication> {
@@ -37,7 +40,7 @@ export async function bootstrap(expressApp?): Promise<INestApplication> {
   app.enableCors(corsOptionsDelegate);
   app.setGlobalPrefix('v1');
   app.useGlobalPipes(
-    new ValidationPipe({
+    new AppValidationPipe({
       transform: true,
       /*
        * Strip unknown properties so they never reach business logic, but do

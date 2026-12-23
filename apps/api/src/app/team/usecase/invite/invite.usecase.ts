@@ -2,9 +2,10 @@ import { randomBytes } from 'crypto';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { EmailService, PaymentAPIService } from '@impler/services';
 import { BILLABLEMETRIC_CODE_ENUM, EMAIL_SUBJECT } from '@impler/shared';
-import { ProjectInvitationRepository, EnvironmentRepository } from '@impler/dal';
+import { ProjectInvitationEntity, ProjectInvitationRepository, EnvironmentRepository } from '@impler/dal';
 
 import { InviteCommand } from './invite.command';
+import { CONSTANTS } from '@shared/constants';
 
 @Injectable()
 export class Invite {
@@ -17,36 +18,29 @@ export class Invite {
 
   async exec(command: InviteCommand) {
     try {
-      /*
-       * const subscription = await this.paymentAPIService.fetchActiveSubscription(command.invitedBy);
-       * const allocated = subscription.meta.TEAM_MEMBERS;
-       */
-
-      const existingInvitationsCount = await this.projectInvitationRepository.count({
-        _projectId: command.projectId,
+      // One read serves both checks: invitations this user sent, and invitations to the emails being invited
+      const projectInvitations = await this.projectInvitationRepository.getSentOrToEmails({
+        projectId: command.projectId,
         invitedBy: command.invitatedBy,
+        emails: command.invitationEmailsTo,
       });
+      const existingInvitationsCount = projectInvitations.filter(
+        (invitation) => invitation?.invitedBy === command.invitatedBy
+      ).length;
 
       const totalInvitationsCount = existingInvitationsCount + command.invitationEmailsTo.length;
-      if (totalInvitationsCount > 4) {
+      if (totalInvitationsCount > CONSTANTS.MAX_PENDING_INVITATIONS) {
         throw new BadRequestException(
           'You cannot invite more than 4 emails at a time, including already sent invitations.'
         );
       }
 
-      // Fetch team members and existing invitations in parallel
-      const [teamMembers, existingInvitations] = await Promise.all([
-        this.environmentRepository.getProjectTeamMembers(command.projectId),
-        this.projectInvitationRepository.find({
-          invitationToEmail: { $in: command.invitationEmailsTo },
-          _projectId: command.projectId,
-        }),
-      ]);
+      const teamMembers = await this.environmentRepository.getProjectTeamMembers(command.projectId, 'email');
 
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
-      const memberEmails = new Set(teamMembers.map((teamMember) => teamMember._userId.email));
-      const alreadyInvitedEmails = new Set(existingInvitations.map((inv) => inv.invitationToEmail));
+      const memberEmails = new Set(teamMembers.map((teamMember) => teamMember?._userId?.email));
+      const alreadyInvitedEmails = new Set(projectInvitations.map((invitation) => invitation?.invitationToEmail));
 
       // Validate all emails upfront before any writes
       for (const invitationEmailTo of command.invitationEmailsTo) {
@@ -58,18 +52,18 @@ export class Invite {
         }
       }
 
-      // Create all invitations in parallel, then send emails + payment events in parallel
-      const invitations = await Promise.all(
-        command.invitationEmailsTo.map((invitationEmailTo) =>
-          this.projectInvitationRepository.create({
-            invitationToEmail: invitationEmailTo,
-            invitedOn: new Date().toDateString(),
-            role: command.role,
-            invitedBy: command.invitatedBy,
-            _projectId: command.projectId,
-            token: randomBytes(16).toString('hex'),
-          })
-        )
+      // Create all invitations in one write (insertMany adds each _id), then send emails + payment events in parallel
+      const invitedOn = new Date().toDateString();
+      const newInvitations = command.invitationEmailsTo.map((invitationEmailTo) => ({
+        invitationToEmail: invitationEmailTo,
+        invitedOn,
+        role: command.role,
+        invitedBy: command.invitatedBy,
+        _projectId: command.projectId,
+        token: randomBytes(16).toString('hex'),
+      }));
+      const invitations = await this.projectInvitationRepository.createMany(
+        newInvitations as ProjectInvitationEntity[]
       );
 
       await Promise.allSettled(

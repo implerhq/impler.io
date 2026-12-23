@@ -51,6 +51,8 @@ export function useInvitation() {
     [API_KEYS.ACCEPT_TEAM_INVITATION],
     () =>
       commonApi(API_KEYS.ACCEPT_TEAM_INVITATION as any, {
+        // id goes in the path and stays in the query, the API reads @Query('invitationId')
+        parameters: [invitationId],
         query: { invitationId },
       }),
     {

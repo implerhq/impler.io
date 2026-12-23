@@ -14,8 +14,9 @@ export class GetActiveSubscription {
 
   async execute(projectId: string): Promise<ISubscriptionData> {
     const teamOwner = await this.environmentRepository.getTeamOwnerDetails(projectId);
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    //@ts-ignore
+    // A project without an owner has no subscription to look up
+    if (!teamOwner?._userId?.email) return null;
+
     const activeSubscription = await this.paymentApiService.fetchActiveSubscription(teamOwner._userId.email);
     if (!activeSubscription) {
       return null;

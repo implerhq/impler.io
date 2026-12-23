@@ -9,6 +9,7 @@ import {
   DeleteObjectsCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Upload } from '@aws-sdk/lib-storage';
 import { FileNotExistError, Defaults } from '@impler/shared';
 
 // Azure Storage imports
@@ -112,6 +113,28 @@ export class S3StorageService implements StorageService {
 
   async uploadFile(key: string, file: Buffer | string | Readable, contentType: string): Promise<IStorageResponse> {
     try {
+      // A stream has no known length, which a plain PutObject rejects; lib-storage buffers it into parts.
+      if (file instanceof Readable) {
+        const upload = new Upload({
+          client: this.s3,
+          params: {
+            Bucket: process.env.S3_BUCKET_NAME,
+            Key: key,
+            Body: file,
+            ContentType: contentType,
+          },
+        });
+        const uploaded = await upload.done();
+
+        return {
+          success: true,
+          metadata: {
+            eTag: uploaded?.ETag,
+            versionId: uploaded?.VersionId,
+          },
+        };
+      }
+
       const command = new PutObjectCommand({
         Bucket: process.env.S3_BUCKET_NAME,
         Key: key,
@@ -194,6 +217,8 @@ export class S3StorageService implements StorageService {
     const command = new GetObjectCommand({
       Bucket: process.env.S3_BUCKET_NAME,
       Key: key,
+      // signed URLs are only used for downloads: send as an attachment so a plain link (the CORS fallback) saves the file
+      ResponseContentDisposition: `attachment; filename="${key.split('/').pop()}"`,
     });
 
     return getSignedUrl(this.s3, command, { expiresIn: 3600 });

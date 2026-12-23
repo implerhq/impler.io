@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { EnvironmentRepository, ProjectInvitationRepository } from '@impler/dal';
 import { PaymentAPIService } from '@impler/services';
+import { CONSTANTS } from '@shared/constants';
 
 @Injectable()
 export class TeamMemberMeta {
@@ -12,7 +13,7 @@ export class TeamMemberMeta {
 
   async exec(projectId: string) {
     const teamMembers = await this.environmentRepository.getProjectTeamMembers(projectId);
-    const owner = await this.environmentRepository.getTeamOwnerDetails(projectId);
+    const owner = teamMembers?.find((member) => member?.isOwner);
     const invitationCount = await this.projectInvitationRepository.count({
       _projectId: projectId,
     });
@@ -21,6 +22,17 @@ export class TeamMemberMeta {
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       //@ts-ignore
       const subscription = await this.paymentAPIService.fetchActiveSubscription(owner._userId.email);
+      // No subscription means no payment gateway (self-hosted): only the pending-invitation limit applies.
+      if (!subscription?.meta) {
+        const availableInvitations = Math.max(CONSTANTS.MAX_PENDING_INVITATIONS - invitationCount, 0);
+
+        return {
+          available: availableInvitations,
+          total: teamMembers.length + invitationCount,
+          allocated: CONSTANTS.MAX_PENDING_INVITATIONS,
+          error: availableInvitations ? null : 'You Have Reached the Limit or Invited the Maximum Team Members',
+        };
+      }
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       //@ts-ignore
       const allocated = subscription.meta.TEAM_MEMBERS;

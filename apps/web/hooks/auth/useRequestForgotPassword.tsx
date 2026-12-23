@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { useMutation } from '@tanstack/react-query';
 
 import { API_KEYS } from '@config';
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError } from '@libs/api';
 import { IErrorObject } from '@impler/shared';
 
 interface IRequestForgotPasswordData {
@@ -30,6 +30,7 @@ export function useRequestForgotPassword() {
         if (!data) return;
         if (data.success) setRequestSent(true);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
 

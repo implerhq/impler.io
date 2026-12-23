@@ -43,8 +43,12 @@ export function Container({ children }: PropsWithChildren<{}>) {
     return () => window.removeEventListener('message', messageEventHandler);
   }, []);
 
-  function messageEventHandler({ data }: { data?: MessageHandlerDataType }) {
+  function messageEventHandler(event: MessageEvent<MessageHandlerDataType>) {
+    // Only the page that embeds the widget may drive it.
+    if (event?.source !== window.parent) return;
+    const data = event?.data;
     if (data && data.type === WidgetEventTypesEnum.SHOW_WIDGET) {
+      ParentWindow.setParentOrigin(event?.origin);
       if (data.value.accessToken) {
         api.setAuthorizationToken(data.value.accessToken);
       }
@@ -273,23 +277,6 @@ export function Container({ children }: PropsWithChildren<{}>) {
               styles: {
                 root: {
                   borderRadius: 'var(--border-radius)',
-
-                  /*
-                   *'&[data-variant=filled]': {
-                   *backgroundColor: 'var(--button-primary-background)',
-                   *borderColor: 'var(--button-primary-border-color)',
-                   *border: '1px solid var(--button-primary-border-color)',
-                   *'.mantine-Button-label': {
-                   *  color: 'var(--button-primary-color)',
-                   *},
-                   *'&:hover': {
-                   *  backgroundColor: 'var(--button-primary-background-hover)',
-                   *  borderColor: 'var(--button-primary-border-hover)',
-                   *  border: '1px solid var(--button-primary-border-hover)',
-                   *  boxShadow: 'var(--button-primary-shadow)',
-                   *},
-                   *},
-                   */
 
                   '&:not([data-variant])': {
                     backgroundColor: 'var(--button-primary-background)',
@@ -539,17 +526,6 @@ export function Container({ children }: PropsWithChildren<{}>) {
                     },
                   },
                 },
-
-                /*
-                 * Optional: selected row style
-                 * 'tbody tr[data-selected="true"]': {
-                 *   backgroundColor: 'var(--button-primary-background)',
-                 *   color: 'var(--button-primary-color)',
-                 *   '&:hover': {
-                 *     backgroundColor: 'var(--button-primary-background-hover)',
-                 *   },
-                 * },
-                 */
               }),
             },
             Input: {

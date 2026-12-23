@@ -4,7 +4,7 @@ import { modals } from '@mantine/modals';
 import { useDebouncedState, useLocalStorage } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { commonApi } from '@libs/api';
+import { commonApi, notifyApiError, PROJECT_NOT_READY_ERROR } from '@libs/api';
 import { notify } from '@libs/notify';
 import { track } from '@libs/amplitude';
 import { useAppState } from 'store/app.context';
@@ -41,10 +41,14 @@ export function useImports() {
     (string | undefined)[]
   >(
     [API_KEYS.TEMPLATES_CREATE, profileInfo?._projectId],
-    (data) =>
-      commonApi<ITemplate>(API_KEYS.TEMPLATES_CREATE as any, {
-        body: { ...data, _projectId: profileInfo!._projectId! },
-      }),
+    (data) => {
+      // never send an undefined project id
+      if (!profileInfo?._projectId) return Promise.reject(PROJECT_NOT_READY_ERROR);
+
+      return commonApi<ITemplate>(API_KEYS.TEMPLATES_CREATE as any, {
+        body: { ...data, _projectId: profileInfo._projectId },
+      });
+    },
     {
       onSuccess: (data) => {
         modals.close(MODAL_KEYS.IMPORT_CREATE);
@@ -61,6 +65,7 @@ export function useImports() {
         push(`/imports/${data._id}`);
         notify(NOTIFICATION_KEYS.IMPORT_CREATED);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
   const { mutate: duplicateImport } = useMutation<
@@ -89,6 +94,7 @@ export function useImports() {
         push(`/imports/${data._id}`);
         notify(NOTIFICATION_KEYS.IMPORT_DUPLICATED);
       },
+      onError: (error: IErrorObject) => notifyApiError(error),
     }
   );
   const { data: importsData, isLoading: isImportsLoading } = useQuery<
@@ -169,8 +175,8 @@ export function useImports() {
   }
 
   useEffect(() => {
-    if (importsData && page && importsData.data.length < page) {
-      setPage(importsData.totalPages);
+    if (importsData && page && importsData.totalPages < page) {
+      setPage(Math.max(importsData.totalPages, 1));
     }
   }, [importsData, page]);
 

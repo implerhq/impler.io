@@ -10,12 +10,10 @@ import { init } from '@amplitude/analytics-browser';
 import { Notifications } from '@mantine/notifications';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 
-import { commonApi } from '@libs/api';
-import { notify } from '@libs/notify';
-import { track } from '@libs/amplitude';
+import { handleCommonApiError } from '@libs/api';
 import { addOpacityToHex } from 'shared/utils';
 import { StoreWrapper } from 'store/StoreWrapper';
-import { mantineConfig, colors, API_KEYS, ROUTES, NOTIFICATION_KEYS } from '@config';
+import { mantineConfig, colors } from '@config';
 
 const { publicRuntimeConfig } = getConfig();
 
@@ -36,29 +34,14 @@ const client = new QueryClient({
     queries: {
       refetchOnWindowFocus: false,
       retry: false,
-      onError: async (err: any) => {
-        const path = window.location.pathname;
-        const isApplicationPath =
-          ![ROUTES.SIGNIN, ROUTES.SIGNUP, ROUTES.REQUEST_FORGOT_PASSWORD].includes(path) &&
-          !path.startsWith(ROUTES.RESET_PASSWORD) &&
-          !path.startsWith('/auth/invitation');
-        if (err && err.message === 'Failed to fetch') {
-          track({
-            name: 'ERROR',
-            properties: {
-              message: err.message,
-            },
-          });
-          notify(NOTIFICATION_KEYS.ERROR_OCCURED);
-          if (isApplicationPath) window.location.href = ROUTES.SIGNIN;
-        } else if (err && err.statusCode === 401) {
-          await commonApi(API_KEYS.LOGOUT as any, {});
-          track({
-            name: 'LOGOUT',
-            properties: {},
-          });
-          if (isApplicationPath) window.location.href = ROUTES.SIGNIN;
-        }
+      onError: (err: any) => {
+        // network errors notify only (no logout), 401 logs out and redirects to sign-in
+        handleCommonApiError(err, false);
+      },
+    },
+    mutations: {
+      onError: (err: any) => {
+        handleCommonApiError(err);
       },
     },
   },

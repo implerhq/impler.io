@@ -69,25 +69,33 @@ function isValidHttpUrl(string: string) {
   return url.protocol === 'http:' || url.protocol === 'https:';
 }
 
+// A plain link download is not blocked by CORS; the signed URL asks the storage to send the file as an attachment
+function downloadByLink(url: string, name: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 function fetchFile(urlToFetch: string, name: string) {
   axios({
     url: urlToFetch,
     method: 'GET',
-    // headers: headers,
     responseType: 'blob', // important
-  }).then((response) => {
-    downloadFile(new Blob([response.data]), name);
+  })
+    .then((response) => {
+      downloadFile(new Blob([response.data]), name);
 
-    return response;
-  });
-}
-
-export function buildFullFileUrl(signedUrl: string, queryVariables: string[], baseIndex: number) {
-  const filePath = queryVariables[baseIndex];
-  const url = new URL(signedUrl);
-  const fileUrl = `${url.origin}${url.pathname}${filePath}${url.search}`;
-
-  return fileUrl;
+      return response;
+    })
+    .catch((error) => {
+      // e.g. "Network Error" when the storage bucket does not allow this origin (CORS); fall back to a link download
+      captureError(error);
+      downloadByLink(urlToFetch, name);
+    });
 }
 
 export function downloadFileFromURL(url: string, name: string) {
@@ -96,8 +104,9 @@ export function downloadFileFromURL(url: string, name: string) {
   fetchFile(url, name);
 }
 
+// returns the storage key: templates store the key itself (e.g. "<templateId>/sample.xlsx"), older ones a full URL
 export function getFileNameFromUrl(url: string) {
-  if (!isValidHttpUrl(url)) return '';
+  if (!isValidHttpUrl(url)) return url || '';
   const formedUrl = new URL(url);
   let pathArr = formedUrl.pathname.split('/');
   pathArr = pathArr.splice(variables.secondIndex);

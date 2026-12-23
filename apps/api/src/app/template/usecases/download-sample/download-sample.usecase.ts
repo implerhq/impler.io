@@ -33,12 +33,6 @@ export class DownloadSample {
   }> {
     const isImageTemplate = images && data.importId && data.imageSchema;
     const imageSchema = isImageTemplate ? JSON.parse(data.imageSchema) : undefined;
-    const columns = await this.columnsRepository.find(
-      {
-        _templateId,
-      },
-      'key description type selectValues isRequired allowMultiSelect'
-    );
 
     let parsedSchema: ISchemaItem[], columnKeys: IExcelFileHeading[];
     try {
@@ -61,6 +55,12 @@ export class DownloadSample {
       }));
     } else {
       // else create structure from existing defualt schema
+      const columns = await this.columnsRepository.find(
+        {
+          _templateId,
+        },
+        'key description type selectValues isRequired allowMultiSelect'
+      );
       columnKeys = columns.map((columnItem) => ({
         key: columnItem.key,
         type: columnItem.type === ColumnTypesEnum.IMAGE ? ColumnTypesEnum.SELECT : (columnItem.type as ColumnTypesEnum),

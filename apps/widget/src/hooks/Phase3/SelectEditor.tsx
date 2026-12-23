@@ -10,6 +10,9 @@ export class SelectEditor extends BaseEditor {
   }
   close() {
     this._opened = false;
+    // a pending search must not filter the next cell's options with this cell's text
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     this.selectInput.value = '';
     this.listDiv.classList.remove('open');
     const highlighted = this.selectUl.querySelector('li.highlighted');
@@ -37,10 +40,13 @@ export class SelectEditor extends BaseEditor {
     selectStyle.minWidth = `${width}px`;
     selectStyle[this.hot.isRtl() ? 'right' : 'left'] = `${start}px`;
     selectStyle.margin = '0px';
-    const firstOption = this.selectUl.querySelector('li.option');
-    if (firstOption) {
-      firstOption.classList.add('highlighted');
-    }
+    // highlight the cell's current value, so Enter without a choice keeps it instead of taking the first option
+    const options = Array.from(this.selectUl.querySelectorAll('li.option')) as HTMLLIElement[];
+    options.forEach((option) => option.classList.remove('highlighted'));
+    const currentOption = options.find((option) => option.dataset.value === String(this.originalValue ?? ''));
+    (currentOption || options[0])?.classList.add('highlighted');
+    // typing replaces the current text instead of being appended to it
+    this.selectInput.select();
   }
   prepare(
     row: number,
@@ -119,7 +125,8 @@ export class SelectEditor extends BaseEditor {
           break;
         case 'Escape':
           e.preventDefault();
-          this.close();
+          // ends the edit in Handsontable too and keeps the original value
+          this.cancelChanges();
           break;
         default:
           if (this.timer) {

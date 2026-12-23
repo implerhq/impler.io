@@ -5,7 +5,15 @@ import { ITemplateSchemaItem } from '@impler/shared';
 
 @Injectable()
 export class ValidateMapping {
-  execute(command: ValidateMappingCommand[], _uploadId: string, columns: ITemplateSchemaItem[], headings: string[]) {
+  execute({
+    command = [],
+    columns,
+    headings,
+  }: {
+    command?: ValidateMappingCommand[];
+    columns: ITemplateSchemaItem[];
+    headings: string[];
+  }) {
     // check if mapping data contains duplicates
     const mappings = [...new Map(command.map((item) => [item.key, item])).values()];
     if (mappings.length !== command.length) throw new BadRequestException('Mapping data contains duplicates');

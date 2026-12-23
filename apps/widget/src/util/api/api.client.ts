@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, ResponseType } from 'axios';
 import { ACCESS_KEY_NAME } from '@impler/shared';
+import { ERROR_MESSAGES } from '@config';
 
 export interface IParamObject {
   [key: string]: string | string[] | number | boolean | undefined;
@@ -55,12 +56,23 @@ export class HttpClient {
 
         resolve(response.data);
       } catch (error: any) {
-        if (error.response) {
-          return reject(error.response.data as IErrorObject);
-        } else if (error.request) {
-          return reject(error.request);
+        // always reject a clean { statusCode, error, message } object
+        if (error?.response) {
+          const data = error.response.data && typeof error.response.data === 'object' ? error.response.data : {};
+          let message = ERROR_MESSAGES.GENERIC;
+          if (Array.isArray(data.message)) message = data.message.join(', ') || ERROR_MESSAGES.GENERIC;
+          else if (typeof data.message === 'string' && data.message) message = data.message;
+
+          return reject({
+            ...data,
+            statusCode: data.statusCode ?? error.response.status ?? null,
+            error: typeof data.error === 'string' && data.error ? data.error : ERROR_MESSAGES.TITLE,
+            message,
+          } as IErrorObject);
+        } else if (error?.request) {
+          return reject({ statusCode: null, error: ERROR_MESSAGES.TITLE, message: ERROR_MESSAGES.NETWORK });
         } else {
-          return reject(error.message);
+          return reject({ statusCode: null, error: ERROR_MESSAGES.TITLE, message: ERROR_MESSAGES.GENERIC });
         }
       }
     });
